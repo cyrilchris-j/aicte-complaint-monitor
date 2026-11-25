@@ -1525,9 +1525,11 @@ export function submitPublicInstitutionResponse(params: {
   officialPhone: string
   explanation: string
   documentNames?: string[]
-}) {
+}): { ok: false; error: string } | { ok: true; case_id: string; institution_name: string } {
   const lookup = getCaseForInstitution(params.permanentId, params.caseIdOrRef)
-  if (!lookup.ok) return lookup
+  if (!lookup.ok) {
+    return { ok: false, error: lookup.error ?? 'Unable to match institution and case reference.' }
+  }
 
   const c = lookup.case
   const inst = lookup.institution

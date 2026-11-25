@@ -339,7 +339,9 @@ export function PublicPortalPage() {
       documentNames: instDocs.map((d) => d.name),
     })
 
-    if (res.ok) {
+    if ('error' in res) {
+      setInstSubmitError(res.error)
+    } else {
       setInstSubmitSuccess({
         case_id: res.case_id,
         institution_name: res.institution_name,
@@ -347,8 +349,6 @@ export function PublicPortalPage() {
         ack_number: `ACK-INST-${Math.floor(100000 + Math.random() * 900000)}`,
       })
       setInstLookupResult(null)
-    } else {
-      setInstSubmitError(res.error)
     }
   }
 
