@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { cn } from '../lib/utils'
 import type { CaseStatus, Priority, SlaState, VerificationStatus } from '../types'
 
@@ -225,9 +226,9 @@ export function Breadcrumbs({ items }: { items: { label: string; to?: string }[]
         <span key={idx} className="flex items-center gap-1.5">
           {idx > 0 ? <span className="text-muted/60">/</span> : null}
           {item.to ? (
-            <a href={item.to} className="hover:text-brand hover:underline font-medium">
+            <Link to={item.to} className="hover:text-brand hover:underline font-medium">
               {item.label}
-            </a>
+            </Link>
           ) : (
             <span className="text-ink font-semibold">{item.label}</span>
           )}

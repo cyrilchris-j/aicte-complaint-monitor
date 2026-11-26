@@ -34,7 +34,7 @@ export function CaseDetailPage() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const [remark, setRemark] = useState('')
   const [infoText, setInfoText] = useState('Additional evidence / clarification is requested.')
-  const [transferTo, setTransferTo] = useState('bureau-rb')
+  const [transferTo, setTransferTo] = useState('')
   const [assignTo, setAssignTo] = useState('')
   const [confirm, setConfirm] = useState<null | { title: string; body: string; run: () => void }>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
@@ -433,26 +433,30 @@ export function CaseDetailPage() {
               </div>
             ) : null}
 
-            {roleCan(profile.role, 'transfer') || profile.role === 'SUPER_ADMIN' ? (
+            {roleCan(profile.role, 'transfer') || profile.role === 'SUPER_ADMIN' ? (() => {
+              const targetBureaus = snapshot.bureaus.filter((b) => b.id !== c.bureau_id)
+              const effectiveTransferTo = targetBureaus.some((b) => b.id === transferTo)
+                ? transferTo
+                : (targetBureaus[0]?.id ?? '')
+              return (
               <div className="rounded-[3px] border border-[#cbd5e1] bg-[#f8fafc] p-3 flex flex-wrap items-end gap-3">
                 <div className="flex-1 min-w-[200px]">
                   <Field label="Cross-Bureau File Transfer">
-                    <select className={inputClass} value={transferTo} onChange={(e) => setTransferTo(e.target.value)}>
-                      {snapshot.bureaus
-                        .filter((b) => b.id !== c.bureau_id)
-                        .map((b) => (
+                    <select className={inputClass} value={effectiveTransferTo} onChange={(e) => setTransferTo(e.target.value)}>
+                      {targetBureaus.map((b) => (
                           <option key={b.id} value={b.id}>
                             {b.code} — {b.name}
                           </option>
-                        ))}
+                      ))}
                     </select>
                   </Field>
                 </div>
                 <Button
                   variant="secondary"
+                  disabled={!effectiveTransferTo}
                   onClick={() => {
-                    const targetBureau = snapshot.bureaus.find((b) => b.id === transferTo)
-                    requestTransfer(c.id, transferTo, `Transfer requested to ${targetBureau?.code}`, profile)
+                    const targetBureau = snapshot.bureaus.find((b) => b.id === effectiveTransferTo)
+                    requestTransfer(c.id, effectiveTransferTo, `Transfer requested to ${targetBureau?.code}`, profile)
                     setNotice(`Transfer request submitted to ${targetBureau?.code} Bureau.`)
                   }}
                 >
@@ -469,7 +473,8 @@ export function CaseDetailPage() {
                   </Button>
                 ) : null}
               </div>
-            ) : null}
+              )
+            })() : null}
 
             <div className="rounded-[3px] border border-[#cbd5e1] bg-[#f8fafc] p-3">
               <label className="block text-[11px] font-bold text-[#003366] uppercase tracking-wide mb-1">

@@ -1,5 +1,5 @@
 import { format } from 'date-fns'
-import { NEXT_ACTIONS } from '../lib/constants'
+import { DEMO_PASSWORD, NEXT_ACTIONS } from '../lib/constants'
 import {
   complaintText,
   detectOverlaps,
@@ -923,6 +923,12 @@ export function saveProfile(profile: Profile, actor: Profile) {
     const old = i >= 0 ? s.profiles[i].role : null
     if (i >= 0) s.profiles[i] = profile
     else s.profiles.push(profile)
+    const accIdx = s.accounts.findIndex((a) => a.profileId === profile.id)
+    if (accIdx >= 0) {
+      s.accounts[accIdx] = { ...s.accounts[accIdx], email: profile.email }
+    } else {
+      s.accounts.push({ email: profile.email, password: DEMO_PASSWORD, profileId: profile.id })
+    }
     audit(actor.id, 'Saved user', 'profile', profile.id, old, profile.role)
   })
 
@@ -1382,6 +1388,7 @@ export function submitPublicComplaint(input: {
     if (bureauHead) {
       notify(bureauHead.id, 'New Complaint Received', `Case ${c.case_id} registered against ${inst.institution_name}.`, c.id, 'NEW_CASE', c.priority)
     }
+    audit('public-portal', 'Public complaint lodged', 'complaint_case', c.id, null, c.case_id)
   })
 
   if (supabaseEnabled && supabase) {

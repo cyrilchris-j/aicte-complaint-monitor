@@ -1,10 +1,13 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useAuth } from '../context/AuthContext'
+import { usePwa } from '../context/PwaContext'
+import { APP_VERSION } from '../lib/constants'
 import { getSnapshot, resetDemo, saveSlaRule, saveThresholds, subscribe } from '../demo/store'
 import { ActionNotice, Button, Card, Field, PageHeader, inputClass } from '../components/ui'
 
 export function SettingsPage() {
   const { profile } = useAuth()
+  const { isOnline, isInstalled, swRegistered, canInstall, promptInstall } = usePwa()
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const [t, setT] = useState(snapshot.settings.overlapThresholds)
   const [notice, setNotice] = useState<string | null>(null)
@@ -20,7 +23,8 @@ export function SettingsPage() {
             variant="secondary"
             onClick={() => {
               resetDemo()
-              setNotice('Workspace state refreshed from live database.')
+              setT(getSnapshot().settings.overlapThresholds)
+              setNotice('Workspace state refreshed from live database / default seed.')
             }}
           >
             Refresh from Database
@@ -126,6 +130,45 @@ export function SettingsPage() {
             </div>
           ))}
         </div>
+      </Card>
+      <Card title="Progressive Web App (PWA) & Offline Diagnostics">
+        <div className="grid gap-3 sm:grid-cols-4 text-[12px]">
+          <div className="rounded-[3px] border border-[#cbd5e1] bg-[#f8fafc] p-3">
+            <span className="text-[11px] font-bold uppercase text-[#64748b] block">Release Version</span>
+            <span className="font-mono font-bold text-[#003366] text-[14px] mt-1 block">{APP_VERSION}</span>
+          </div>
+          <div className="rounded-[3px] border border-[#cbd5e1] bg-[#f8fafc] p-3">
+            <span className="text-[11px] font-bold uppercase text-[#64748b] block">Network / Sync</span>
+            <span className={`font-bold text-[13px] mt-1 block ${isOnline ? 'text-[#15803d]' : 'text-[#b45309]'}`}>
+              {isOnline ? '● Online (Live Sync)' : '● Offline (Local Cache)'}
+            </span>
+          </div>
+          <div className="rounded-[3px] border border-[#cbd5e1] bg-[#f8fafc] p-3">
+            <span className="text-[11px] font-bold uppercase text-[#64748b] block">Service Worker</span>
+            <span className={`font-bold text-[13px] mt-1 block ${swRegistered ? 'text-[#15803d]' : 'text-[#64748b]'}`}>
+              {swRegistered ? '✓ Registered (/sw.js)' : 'Standby / Dev Mode'}
+            </span>
+          </div>
+          <div className="rounded-[3px] border border-[#cbd5e1] bg-[#f8fafc] p-3">
+            <span className="text-[11px] font-bold uppercase text-[#64748b] block">Install Mode</span>
+            <span className="font-bold text-[#003366] text-[13px] mt-1 block">
+              {isInstalled ? '✓ Standalone PWA' : 'Browser Tab'}
+            </span>
+            {!isInstalled && canInstall ? (
+              <button
+                type="button"
+                onClick={() => void promptInstall()}
+                className="mt-1.5 text-[11px] font-bold text-[#0b5cab] hover:underline cursor-pointer"
+              >
+                Install as Desktop/Mobile App →
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <p className="mt-3 text-[12px] text-[#64748b]">
+          Cached Records: <strong>{snapshot.cases.length}</strong> cases · <strong>{snapshot.institutions.length}</strong> institutions ·{' '}
+          <strong>{snapshot.auditLogs.length}</strong> audit entries stored locally for offline availability.
+        </p>
       </Card>
     </div>
   )

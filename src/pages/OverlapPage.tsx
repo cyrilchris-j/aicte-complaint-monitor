@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getSnapshot, linkCases, markUnrelated, requestCoordination, subscribe } from '../demo/store'
@@ -36,7 +36,8 @@ export function OverlapPage() {
     caseB: ComplaintCase
   } | null>(null)
   const [coordMessageText, setCoordMessageText] = useState('')
-  const [coordHistory, setCoordHistory] = useState<Record<string, { sender: string; time: string; text: string }[]>>({
+  const COORD_STORAGE_KEY = 'aicte-coord-history-v1'
+  const DEFAULT_COORD_HISTORY: Record<string, { sender: string; time: string; text: string }[]> = {
     'link-001': [
       {
         sender: 'Dr. Meenakshi Sundaram (Bureau Head - RB)',
@@ -49,7 +50,24 @@ export function OverlapPage() {
         text: 'PGRC has received parallel student petition PGRC-2026-00883. We will align our inquiries so college cannot provide conflicting responses.',
       },
     ],
+  }
+
+  const [coordHistory, setCoordHistory] = useState<Record<string, { sender: string; time: string; text: string }[]>>(() => {
+    try {
+      const raw = localStorage.getItem(COORD_STORAGE_KEY)
+      return raw ? (JSON.parse(raw) as Record<string, { sender: string; time: string; text: string }[]>) : DEFAULT_COORD_HISTORY
+    } catch {
+      return DEFAULT_COORD_HISTORY
+    }
   })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COORD_STORAGE_KEY, JSON.stringify(coordHistory))
+    } catch {
+      /* quota */
+    }
+  }, [coordHistory])
 
   const links = useMemo(() => {
     if (!profile) return []

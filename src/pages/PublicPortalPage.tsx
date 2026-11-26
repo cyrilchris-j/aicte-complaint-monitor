@@ -7,6 +7,7 @@ import { Button } from '../components/ui'
 import { getSnapshot, requestOTP, submitPublicComplaint, subscribe, verifyOTP, getPublicTracking, getCaseForInstitution, submitPublicInstitutionResponse } from '../demo/store'
 import { CATEGORIES, COMPLAINANT_TYPES, PRIORITIES, type Category, type ComplainantType, type Priority, type Institution } from '../types'
 import { CATEGORY_SUB_CATEGORIES } from '../lib/constants'
+import { suggestCategory } from '../lib/overlap'
 import {
   ShieldCheck,
   CheckCircle2,
@@ -24,6 +25,7 @@ import {
   UserCheck,
   Shield,
   Save,
+  Sparkles,
 } from 'lucide-react'
 
 const PUBLIC_DRAFT_KEY = 'aicte-public-draft-v1'
@@ -127,6 +129,7 @@ export function PublicPortalPage() {
     initialDraft.selectedInstId || snapshot.institutions[0]?.id || '',
   )
   const [permIdSearch, setPermIdSearch] = useState('')
+  const [permIdStatus, setPermIdStatus] = useState<'idle' | 'found' | 'not-found'>('idle')
   const [matchedInst, setMatchedInst] = useState<Institution | null>(
     snapshot.institutions.find((i) => i.id === initialDraft.selectedInstId) ||
       snapshot.institutions[0] ||
@@ -263,12 +266,20 @@ export function PublicPortalPage() {
   // Institution Permanent ID Auto-Lookup
   const handlePermIdLookup = (val: string) => {
     setPermIdSearch(val)
+    const trimmed = val.trim().toLowerCase()
+    if (!trimmed) {
+      setPermIdStatus('idle')
+      return
+    }
     const found = snapshot.institutions.find(
-      (i) => i.aicte_permanent_id.toLowerCase() === val.trim().toLowerCase()
+      (i) => i.aicte_permanent_id.toLowerCase() === trimmed
     )
     if (found) {
       setSelectedInstId(found.id)
       setMatchedInst(found)
+      setPermIdStatus('found')
+    } else {
+      setPermIdStatus('not-found')
     }
   }
 
@@ -279,17 +290,24 @@ export function PublicPortalPage() {
     setMatchedInst(found)
     if (found) {
       setPermIdSearch(found.aicte_permanent_id)
+      setPermIdStatus('found')
     }
   }
 
   // Generate & Dispatch OTPs for Step 2
   const handleSendOTPs = () => {
-    if (!email || !mobile) {
-      setOtpError('Please provide both a valid email and 10-digit mobile number.')
+    const cleanEmail = email.trim()
+    const cleanMobile = mobile.replace(/\D/g, '')
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setOtpError('Please enter a valid email address (e.g. student@college.edu.in).')
       return
     }
-    const eRes = requestOTP(email, 'email')
-    const mRes = requestOTP(mobile, 'mobile')
+    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+      setOtpError('Please enter a valid 10-digit Indian mobile number starting with 6–9.')
+      return
+    }
+    const eRes = requestOTP(cleanEmail, 'email')
+    const mRes = requestOTP(cleanMobile, 'mobile')
 
     if (!eRes.ok || !mRes.ok) {
       setOtpError(eRes.error || mRes.error || 'Rate limit in effect.')
@@ -1013,6 +1031,15 @@ export function PublicPortalPage() {
                       <span>Lookup</span>
                     </button>
                   </div>
+                  {permIdStatus === 'found' ? (
+                    <p className="text-[12px] font-semibold text-[#15803d]">
+                      ✓ Institution verified and selected by AICTE Permanent ID.
+                    </p>
+                  ) : permIdStatus === 'not-found' ? (
+                    <p className="text-[12px] font-semibold text-[#b91c1c]">
+                      ⚠ No institution matched &quot;{permIdSearch}&quot;. Please check the ID or pick directly from the directory below.
+                    </p>
+                  ) : null}
                 </div>
 
                 {/* Directory Dropdown Select */}
@@ -1182,6 +1209,30 @@ export function PublicPortalPage() {
                     onChange={(e) => setDescription(e.target.value)}
                     required
                   />
+                  {(() => {
+                    const text = `${subject} ${description}`.trim()
+                    const aiCat = text.length >= 12 ? suggestCategory(text) : null
+                    if (!aiCat || aiCat.confidence < 0.55 || aiCat.category === category) return null
+                    return (
+                      <div className="mt-2 rounded-[3px] border border-[#ddd6fe] bg-[#faf5ff] px-3 py-2 text-[12px] flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[#5b21b6] font-semibold flex items-center gap-1.5">
+                          <Sparkles size={14} className="text-[#7c3aed]" />
+                          AI Routing Suggestion: This grievance matches{' '}
+                          <strong>{aiCat.category}</strong> ({Math.round(aiCat.confidence * 100)}% match)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCategory(aiCat.category)
+                            setSubCategory(CATEGORY_SUB_CATEGORIES[aiCat.category]?.[0] || 'General')
+                          }}
+                          className="bg-[#7c3aed] hover:bg-[#6d28d9] text-white font-bold text-[11px] px-2.5 py-1 rounded cursor-pointer"
+                        >
+                          Apply Suggested Category
+                        </button>
+                      </div>
+                    )
+                  })()}
                 </div>
 
                 {/* Evidence Upload Section */}
@@ -1198,12 +1249,29 @@ export function PublicPortalPage() {
                     multiple
                     accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
                     className="text-[12px] text-[#475569] file:mr-3 file:py-1.5 file:px-3 file:rounded file:border file:border-[#cbd5e1] file:text-[12px] file:font-bold file:bg-[#003366] file:text-white cursor-pointer"
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       if (e.target.files) {
-                        const newDocs = Array.from(e.target.files).map((f) => ({
-                          name: f.name,
-                          type: f.type || 'Document Evidence',
-                        }))
+                        const files = Array.from(e.target.files)
+                        const newDocs = await Promise.all(
+                          files.map(
+                            (f) =>
+                              new Promise<{ name: string; type: string; dataUrl?: string }>((resolve) => {
+                                if (f.size > 2 * 1024 * 1024) {
+                                  resolve({ name: f.name, type: f.type || 'Document Evidence' })
+                                  return
+                                }
+                                const reader = new FileReader()
+                                reader.onload = () =>
+                                  resolve({
+                                    name: f.name,
+                                    type: f.type || 'Document Evidence',
+                                    dataUrl: typeof reader.result === 'string' ? reader.result : undefined,
+                                  })
+                                reader.onerror = () => resolve({ name: f.name, type: f.type || 'Document Evidence' })
+                                reader.readAsDataURL(f)
+                              }),
+                          ),
+                        )
                         setDocuments(newDocs)
                         setUploadedFileNotice(`Attached ${newDocs.length} evidence file(s).`)
                       }

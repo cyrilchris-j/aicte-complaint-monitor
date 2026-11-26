@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { dashboardStats, getSnapshot, subscribe, visibleCases } from '../demo/store'
 import { Button, Card, Field, PageHeader, inputClass } from '../components/ui'
 import { csvEscape, downloadText, isPendingStatus } from '../lib/utils'
+import { CASE_STATUSES } from '../types'
 
 export function ReportsPage() {
   const { profile } = useAuth()
@@ -174,12 +175,11 @@ export function ReportsPage() {
         <Field label="Filter by Case Status">
           <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All Statuses</option>
-            <option value="UNDER_PROCESS">Under Process</option>
-            <option value="PENDING_INFORMATION">Pending Information</option>
-            <option value="PENDING_INSTITUTION_RESPONSE">Pending Institution Response</option>
-            <option value="ESCALATED">Escalated</option>
-            <option value="DISPOSED">Disposed</option>
-            <option value="CLOSED">Closed</option>
+            {CASE_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s.replaceAll('_', ' ')}
+              </option>
+            ))}
           </select>
         </Field>
       </div>
