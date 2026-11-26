@@ -1,4 +1,6 @@
 // Official AICTE and Government of India SVG Emblems and Brand Masthead
+import { usePreferences } from '../context/PreferencesContext'
+import { PwaHeaderControls } from './PwaControls'
 
 export function AicteLogo({ size = 56, className = '' }: { size?: number; className?: string }) {
   return (
@@ -143,6 +145,7 @@ export function IndiaEmblem({ size = 44, className = '' }: { size?: number; clas
 }
 
 export function GovernmentTopBar() {
+  const { textScale, setTextScale, lang, toggleLang } = usePreferences()
   return (
     <div className="bg-[#0b2847] text-white border-b border-[#1b3d63] text-[11px]">
       <div className="max-w-7xl mx-auto px-4 py-1 flex flex-wrap items-center justify-between gap-2">
@@ -156,18 +159,52 @@ export function GovernmentTopBar() {
             शिक्षा मंत्रालय | Ministry of Education
           </span>
         </div>
-        <div className="flex items-center gap-4 text-white/80">
-          <a href="#main-content" className="hover:text-white transition">
-            Skip to main content (मुख्य सामग्री)
+        <div className="flex items-center gap-3 text-white/80">
+          <a href="#main-content" className="hover:text-white transition hidden sm:inline">
+            {lang === 'hi' ? 'मुख्य सामग्री पर जाएं' : 'Skip to main content'}
           </a>
-          <span className="text-white/30">|</span>
-          <div className="flex items-center gap-1">
-            <button className="px-1 text-[10px] hover:text-white border border-white/20 rounded">A-</button>
-            <button className="px-1 text-[10px] hover:text-white border border-white/20 rounded font-semibold">A</button>
-            <button className="px-1 text-[10px] hover:text-white border border-white/20 rounded font-bold">A+</button>
+          <span className="text-white/30 hidden sm:inline">|</span>
+          <div className="flex items-center gap-1" role="group" aria-label="Text size">
+            <button
+              type="button"
+              onClick={() => setTextScale('sm')}
+              className={`px-1.5 text-[10px] border rounded cursor-pointer transition ${
+                textScale === 'sm' ? 'bg-[#ff9933] text-[#002244] border-[#ff9933] font-bold' : 'border-white/25 hover:text-white'
+              }`}
+              title="Decrease text size"
+            >
+              A-
+            </button>
+            <button
+              type="button"
+              onClick={() => setTextScale('md')}
+              className={`px-1.5 text-[10px] border rounded cursor-pointer transition ${
+                textScale === 'md' ? 'bg-[#ff9933] text-[#002244] border-[#ff9933] font-bold' : 'border-white/25 hover:text-white font-semibold'
+              }`}
+              title="Default text size"
+            >
+              A
+            </button>
+            <button
+              type="button"
+              onClick={() => setTextScale('lg')}
+              className={`px-1.5 text-[10px] border rounded cursor-pointer transition ${
+                textScale === 'lg' ? 'bg-[#ff9933] text-[#002244] border-[#ff9933] font-bold' : 'border-white/25 hover:text-white font-bold'
+              }`}
+              title="Increase text size"
+            >
+              A+
+            </button>
           </div>
           <span className="text-white/30">|</span>
-          <span className="font-semibold text-[#ffd580]">English / हिन्दी</span>
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="font-semibold text-[#ffd580] hover:text-white px-1.5 py-0.5 rounded border border-white/20 hover:border-[#ffd580] transition cursor-pointer"
+            title="Switch Portal Language (English / हिन्दी)"
+          >
+            {lang === 'hi' ? 'हिन्दी ✓ / English' : 'English ✓ / हिन्दी'}
+          </button>
         </div>
       </div>
     </div>
@@ -206,8 +243,10 @@ export function OfficialAicteHeader({
           </div>
         </div>
 
-        {/* Right: National Emblem + Logged In Officer Badge */}
-        <div className="flex items-center gap-4 shrink-0">
+        {/* Right: PWA Status & Install + National Emblem + Logged In Officer Badge */}
+        <div className="flex items-center gap-3 shrink-0">
+          <PwaHeaderControls dark={false} />
+
           {officerName ? (
             <div className="hidden sm:flex flex-col items-end text-right border-r border-[#e2e8f0] pr-4">
               <span className="text-[12px] font-bold text-[#003366] flex items-center gap-1.5">

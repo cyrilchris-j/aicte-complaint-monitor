@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#003366" />
+    <title>Offline — AICTE CaseSync</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        background: #f4f7fb;
+        color: #1c2b3a;
+        display: flex;
+        min-height: 100vh;
+        flex-direction: column;
+      }
+      .top-bar {
+        background: #0b2847;
+        color: #fff;
+        font-size: 12px;
+        padding: 8px 16px;
+        border-bottom: 3px solid #ff9933;
+        font-weight: 600;
+      }
+      main {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .card {
+        max-width: 480px;
+        width: 100%;
+        background: #fff;
+        border: 1px solid #cbd5e1;
+        border-top: 4px solid #003366;
+        border-radius: 4px;
+        padding: 28px;
+        box-shadow: 0 4px 14px rgba(0, 51, 102, 0.08);
+      }
+      .badge {
+        display: inline-block;
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fde68a;
+        padding: 3px 10px;
+        border-radius: 3px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+      }
+      h1 {
+        color: #003366;
+        font-size: 20px;
+        margin: 12px 0 8px;
+      }
+      p {
+        font-size: 14px;
+        color: #475569;
+        line-height: 1.6;
+        margin: 0 0 18px;
+      }
+      button {
+        background: #003366;
+        color: #fff;
+        border: none;
+        padding: 10px 18px;
+        border-radius: 3px;
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #002244;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top-bar">भारत सरकार | Government of India — AICTE CaseSync PWA</div>
+    <main>
+      <div class="card">
+        <span class="badge">Offline Mode</span>
+        <h1>You are currently offline</h1>
+        <p>
+          AICTE CaseSync could not reach the network for this page. Cached dashboards, saved grievance drafts, and previously loaded records remain safely persisted on this device.
+        </p>
+        <button onclick="window.location.href='/'">Return to Cached Portal</button>
+      </div>
+    </main>
+  </body>
+</html>

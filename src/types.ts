@@ -158,6 +158,7 @@ export interface ComplaintCase {
   pending_transfer_bureau_id: string | null
   mobile_verified: boolean
   email_verified?: boolean
+  confidential_identity?: boolean
   documents_received: boolean
   institution_response_received: boolean
   created_at: string

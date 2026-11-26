@@ -1,6 +1,9 @@
 import { lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
+import { PwaProvider } from './context/PwaContext'
+import { PreferencesProvider } from './context/PreferencesContext'
+import { PwaUpdateToast } from './components/PwaControls'
 import { RequireAuth } from './components/RequireAuth'
 import { AppShell } from './components/layout/AppShell'
 
@@ -28,9 +31,11 @@ const IriPage            = lazy(() => import('./pages/IriPage').then(m => ({ def
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
+    <PreferencesProvider>
+      <PwaProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route
@@ -112,12 +117,15 @@ export default function App() {
               }
             />
           </Route>
-          <Route path="/" element={<PublicPortalPage />} />
-          <Route path="/public" element={<PublicPortalPage />} />
-          <Route path="/track" element={<PublicPortalPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+              <Route path="/" element={<PublicPortalPage />} />
+              <Route path="/public" element={<PublicPortalPage />} />
+              <Route path="/track" element={<PublicPortalPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+            <PwaUpdateToast />
+          </BrowserRouter>
+        </AuthProvider>
+      </PwaProvider>
+    </PreferencesProvider>
   )
 }

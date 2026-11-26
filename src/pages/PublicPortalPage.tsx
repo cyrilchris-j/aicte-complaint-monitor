@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { GovernmentTopBar, OfficialAicteHeader } from '../components/AicteBrand'
+import { PwaInstallBanner } from '../components/PwaControls'
+import { usePreferences } from '../context/PreferencesContext'
 import { Button } from '../components/ui'
 import { getSnapshot, requestOTP, submitPublicComplaint, subscribe, verifyOTP, getPublicTracking, getCaseForInstitution, submitPublicInstitutionResponse } from '../demo/store'
 import { CATEGORIES, COMPLAINANT_TYPES, PRIORITIES, type Category, type ComplainantType, type Priority, type Institution } from '../types'
@@ -19,8 +21,36 @@ import {
   RotateCw,
   Lock,
   Check,
-  UserCheck
+  UserCheck,
+  Shield,
+  Save,
 } from 'lucide-react'
+
+const PUBLIC_DRAFT_KEY = 'aicte-public-draft-v1'
+
+interface PublicDraft {
+  complainantType: ComplainantType
+  complainantName: string
+  email: string
+  mobile: string
+  confidentialIdentity: boolean
+  selectedInstId: string
+  category: Category
+  subCategory: string
+  incidentDate: string
+  priority: Priority
+  subject: string
+  description: string
+}
+
+function loadPublicDraft(): Partial<PublicDraft> {
+  try {
+    const raw = localStorage.getItem(PUBLIC_DRAFT_KEY)
+    return raw ? (JSON.parse(raw) as Partial<PublicDraft>) : {}
+  } catch {
+    return {}
+  }
+}
 
 const FORM_STEPS = [
   { step: 1, label: 'Step 1', title: 'Complainant' },
@@ -32,7 +62,22 @@ const FORM_STEPS = [
 
 export function PublicPortalPage() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-  const [activeTab, setActiveTab] = useState<'lodge' | 'track' | 'institution'>('lodge')
+  const { t } = usePreferences()
+  const location = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [initialDraft] = useState(loadPublicDraft)
+
+  const qTab = searchParams.get('tab')
+  const activeTab: 'lodge' | 'track' | 'institution' =
+    qTab === 'track' || qTab === 'institution' || qTab === 'lodge'
+      ? qTab
+      : location.pathname === '/track'
+        ? 'track'
+        : 'lodge'
+
+  const setActiveTab = (next: 'lodge' | 'track' | 'institution') => {
+    setSearchParams({ tab: next }, { replace: true })
+  }
 
   // Step state for lodging a complaint
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1)
@@ -53,10 +98,15 @@ export function PublicPortalPage() {
   }, [step])
 
   // Step 1: Complainant Details
-  const [complainantType, setComplainantType] = useState<ComplainantType>('Student')
-  const [complainantName, setComplainantName] = useState('')
-  const [email, setEmail] = useState('')
-  const [mobile, setMobile] = useState('')
+  const [complainantType, setComplainantType] = useState<ComplainantType>(
+    initialDraft.complainantType ?? 'Student',
+  )
+  const [complainantName, setComplainantName] = useState(initialDraft.complainantName ?? '')
+  const [email, setEmail] = useState(initialDraft.email ?? '')
+  const [mobile, setMobile] = useState(initialDraft.mobile ?? '')
+  const [confidentialIdentity, setConfidentialIdentity] = useState(
+    Boolean(initialDraft.confidentialIdentity),
+  )
 
   // Step 2: OTP Verification
   const [emailOtp, setEmailOtp] = useState('')
@@ -73,19 +123,90 @@ export function PublicPortalPage() {
   const [cooldown, setCooldown] = useState(0)
 
   // Step 3: Institution Details
-  const [selectedInstId, setSelectedInstId] = useState(snapshot.institutions[0]?.id || '')
+  const [selectedInstId, setSelectedInstId] = useState(
+    initialDraft.selectedInstId || snapshot.institutions[0]?.id || '',
+  )
   const [permIdSearch, setPermIdSearch] = useState('')
-  const [matchedInst, setMatchedInst] = useState<Institution | null>(snapshot.institutions[0] || null)
+  const [matchedInst, setMatchedInst] = useState<Institution | null>(
+    snapshot.institutions.find((i) => i.id === initialDraft.selectedInstId) ||
+      snapshot.institutions[0] ||
+      null,
+  )
 
   // Step 4: Complaint Info
-  const [category, setCategory] = useState<Category>('Fees / Financial Issues')
-  const [subCategory, setSubCategory] = useState(CATEGORY_SUB_CATEGORIES['Fees / Financial Issues'][0] || '')
-  const [incidentDate, setIncidentDate] = useState('2026-10-22')
-  const [priority, setPriority] = useState<Priority>('HIGH')
-  const [subject, setSubject] = useState('')
-  const [description, setDescription] = useState('')
+  const initialCategory: Category = initialDraft.category ?? 'Fees / Financial Issues'
+  const [category, setCategory] = useState<Category>(initialCategory)
+  const [subCategory, setSubCategory] = useState(
+    initialDraft.subCategory || CATEGORY_SUB_CATEGORIES[initialCategory]?.[0] || '',
+  )
+  const [incidentDate, setIncidentDate] = useState(initialDraft.incidentDate ?? '2026-10-22')
+  const [priority, setPriority] = useState<Priority>(initialDraft.priority ?? 'HIGH')
+  const [subject, setSubject] = useState(initialDraft.subject ?? '')
+  const [description, setDescription] = useState(initialDraft.description ?? '')
   const [documents, setDocuments] = useState<{ name: string; type: string; dataUrl?: string }[]>([])
   const [uploadedFileNotice, setUploadedFileNotice] = useState<string | null>(null)
+
+  // Auto-save grievance draft to localStorage for offline PWA resilience
+  const hasDraftContent = Boolean(
+    complainantName.trim() || email.trim() || mobile.trim() || subject.trim() || description.trim(),
+  )
+  useEffect(() => {
+    if (step === 5) return
+    if (!hasDraftContent) return
+    try {
+      const payload: PublicDraft = {
+        complainantType,
+        complainantName,
+        email,
+        mobile,
+        confidentialIdentity,
+        selectedInstId,
+        category,
+        subCategory,
+        incidentDate,
+        priority,
+        subject,
+        description,
+      }
+      localStorage.setItem(PUBLIC_DRAFT_KEY, JSON.stringify(payload))
+    } catch {
+      /* quota */
+    }
+  }, [
+    step,
+    hasDraftContent,
+    complainantType,
+    complainantName,
+    email,
+    mobile,
+    confidentialIdentity,
+    selectedInstId,
+    category,
+    subCategory,
+    incidentDate,
+    priority,
+    subject,
+    description,
+  ])
+
+  const clearDraft = () => {
+    setComplainantType('Student')
+    setComplainantName('')
+    setEmail('')
+    setMobile('')
+    setConfidentialIdentity(false)
+    setEmailVerified(false)
+    setMobileVerified(false)
+    setSubject('')
+    setDescription('')
+    setDocuments([])
+    setStep(1)
+    try {
+      localStorage.removeItem(PUBLIC_DRAFT_KEY)
+    } catch {
+      /* ignore */
+    }
+  }
 
   // Step 5: Confirmation Result
   const [submittedCase, setSubmittedCase] = useState<{
@@ -255,6 +376,7 @@ export function PublicPortalPage() {
         subject: subject.trim(),
         description: description.trim(),
         priority,
+        confidential_identity: confidentialIdentity,
         documents,
       })
 
@@ -267,6 +389,11 @@ export function PublicPortalPage() {
         received_date: created.received_date,
         expected_disposal_date: created.expected_disposal_date,
       })
+      try {
+        localStorage.removeItem(PUBLIC_DRAFT_KEY)
+      } catch {
+        /* ignore */
+      }
       setStep(5)
     } catch (err: any) {
       setOtpError(err.message || 'Error submitting complaint.')
@@ -367,24 +494,33 @@ export function PublicPortalPage() {
       {/* 2. Official AICTE Brand Masthead */}
       <OfficialAicteHeader />
 
+      {/* PWA Install Banner */}
+      <PwaInstallBanner />
+
       {/* 3. Official Navigation Ribbon with Two Entry Points Highlight */}
       <div className="bg-[#003366] text-white border-b-4 border-[#ff9933] shadow-sm">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="bg-[#ff9933] text-[#002244] font-black text-[11px] px-2 py-0.5 rounded uppercase tracking-wider">
-              Public Grievance Portal
+              {t('Public Grievance Portal', 'सार्वजनिक शिकायत पोर्टल')}
             </span>
             <div>
               <p className="text-[14px] sm:text-[16px] font-bold text-white tracking-wide">
-                AICTE CaseSync — Public Complaint Redressal System
+                {t(
+                  'AICTE CaseSync — Public Complaint Redressal System',
+                  'AICTE CaseSync — सार्वजनिक शिकायत निवारण प्रणाली',
+                )}
               </p>
               <p className="text-[11px] text-white/80">
-                Online Single Window for Students, Faculty, Parents & Institutional Stakeholders
+                {t(
+                  'Online Single Window for Students, Faculty, Parents & Institutional Stakeholders',
+                  'छात्रों, संकाय, अभिभावकों और संस्थानों के लिए ऑनलाइन सिंगल विंडो',
+                )}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setActiveTab('lodge')}
               className={`px-3.5 py-1.5 rounded-[3px] text-[13px] font-bold transition cursor-pointer flex items-center gap-1.5 ${
@@ -394,7 +530,7 @@ export function PublicPortalPage() {
               }`}
             >
               <FileText size={15} />
-              <span>Raise a Complaint</span>
+              <span>{t('Raise a Complaint', 'शिकायत दर्ज करें')}</span>
             </button>
             <button
               onClick={() => setActiveTab('track')}
@@ -405,7 +541,7 @@ export function PublicPortalPage() {
               }`}
             >
               <Search size={15} />
-              <span>Track Complaint Status</span>
+              <span>{t('Track Complaint Status', 'शिकायत ट्रैक करें')}</span>
             </button>
             <button
               onClick={() => setActiveTab('institution')}
@@ -416,14 +552,14 @@ export function PublicPortalPage() {
               }`}
             >
               <Building size={15} />
-              <span>Institution Response Desk</span>
+              <span>{t('Institution Response Desk', 'संस्थान उत्तर डेस्क')}</span>
             </button>
             <Link
               to="/login"
               className="px-3.5 py-1.5 rounded-[3px] text-[13px] font-bold transition cursor-pointer bg-white text-[#003366] hover:bg-[#f1f5f9] flex items-center gap-1.5 ml-2 border border-white/80"
             >
               <Lock size={14} className="text-[#ff9933]" />
-              <span>Official Admin Gateway</span>
+              <span>{t('Official Admin Gateway', 'अधिकारी लॉगिन')}</span>
             </Link>
           </div>
         </div>
@@ -613,7 +749,46 @@ export function PublicPortalPage() {
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#e2e8f0] flex justify-end">
+                {/* Whistleblower Protection & Offline Draft Status */}
+                <div className="rounded-[3px] border border-[#ddd6fe] bg-[#faf5ff] p-3.5">
+                  <label className="flex items-start gap-2.5 text-[12px] text-[#4c1d95] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={confidentialIdentity}
+                      onChange={(e) => setConfidentialIdentity(e.target.checked)}
+                      className="mt-0.5 rounded text-[#7c3aed]"
+                    />
+                    <span>
+                      <strong className="flex items-center gap-1.5 text-[13px]">
+                        <Shield size={14} className="text-[#7c3aed]" />
+                        {t(
+                          'Enable Whistleblower Identity Shield (Recommended for Ragging / Fee Extortion)',
+                          'व्हिसलब्लोअर पहचान सुरक्षा सक्षम करें (रैगिंग / अतिरिक्त शुल्क के लिए)',
+                        )}
+                      </strong>
+                      <span className="block text-[#5b21b6] mt-0.5">
+                        Your name, email, and mobile remain verified by AICTE Dual-OTP but are masked from institutional management during inquiry.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
+                <div className="pt-4 border-t border-[#e2e8f0] flex flex-wrap items-center justify-between gap-3">
+                  {hasDraftContent ? (
+                    <div className="flex items-center gap-2 text-[11px] text-[#15803d] bg-[#f0fdf4] border border-[#bbf7d0] px-2.5 py-1 rounded">
+                      <Save size={12} />
+                      <span>Draft auto-saved offline</span>
+                      <button
+                        type="button"
+                        onClick={clearDraft}
+                        className="ml-1 text-[#b91c1c] font-bold hover:underline cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  ) : (
+                    <span />
+                  )}
                   <button
                     type="button"
                     onClick={handleSendOTPs}

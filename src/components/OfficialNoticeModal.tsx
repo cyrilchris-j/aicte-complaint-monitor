@@ -1,8 +1,15 @@
 import { useState } from 'react'
 import { AicteLogo } from './AicteBrand'
 import { Button, Field, inputClass } from './ui'
-import { Printer, X, Send, AlertTriangle } from 'lucide-react'
+import { Printer, X, Send, AlertTriangle, Sparkles } from 'lucide-react'
+import { draftShowCauseNotice } from '../lib/gemini'
 import type { Bureau, ComplaintCase, Institution, Profile } from '../types'
+
+export interface NoticeAiDraft {
+  subject: string
+  directives: string
+  deadlineDays: number
+}
 
 interface OfficialNoticeModalProps {
   isOpen: boolean
@@ -11,6 +18,7 @@ interface OfficialNoticeModalProps {
   institution: Institution
   bureau: Bureau
   officer: Profile
+  initialDraft?: NoticeAiDraft | null
   onNoticeIssued: (noticeType: string, noticeNumber: string, subject: string, days: number) => void
 }
 
@@ -56,15 +64,21 @@ export function OfficialNoticeModal({
   institution,
   bureau,
   officer,
+  initialDraft,
   onNoticeIssued,
 }: OfficialNoticeModalProps) {
   const [selectedType, setSelectedType] = useState(NOTICE_TYPES[0].id)
-  const [deadlineDays, setDeadlineDays] = useState(7)
+  const [deadlineDays, setDeadlineDays] = useState(initialDraft?.deadlineDays ?? 7)
   const [customSubject, setCustomSubject] = useState(
-    `Allegation of violation in ${caseData.complaint_category}: ${caseData.subject}`,
+    initialDraft?.subject ?? `Allegation of violation in ${caseData.complaint_category}: ${caseData.subject}`,
   )
   const [customDirectives, setCustomDirectives] = useState(
-    `1. Furnish para-wise comments supported by authenticated copies of relevant institutional records, Fee Regulatory Committee sanctions, and student notifications.\n2. Submit authenticated student registers and fee collection receipts pertaining to the academic period under question.\n3. Depute an authorized representative not below the rank of Vice Principal / Dean if summoned by the Bureau.`,
+    initialDraft?.directives ??
+      `1. Furnish para-wise comments supported by authenticated copies of relevant institutional records, Fee Regulatory Committee sanctions, and student notifications.\n2. Submit authenticated student registers and fee collection receipts pertaining to the academic period under question.\n3. Depute an authorized representative not below the rank of Vice Principal / Dean if summoned by the Bureau.`,
+  )
+  const [aiDrafting, setAiDrafting] = useState(false)
+  const [aiDraftTag, setAiDraftTag] = useState<string | null>(
+    initialDraft ? 'Applied from AI Case Intelligence' : null,
   )
   const [todayStr] = useState(getTodayFormatted)
 
@@ -72,6 +86,29 @@ export function OfficialNoticeModal({
 
   const noticeConfig = NOTICE_TYPES.find((n) => n.id === selectedType) || NOTICE_TYPES[0]
   const noticeNumber = `AICTE/${bureau.code}/ENF/2026/${caseData.case_id}-N`
+
+  const handleAiAutoDraft = async () => {
+    setAiDrafting(true)
+    setAiDraftTag(null)
+    try {
+      const result = await draftShowCauseNotice({
+        caseId: caseData.case_id,
+        institutionName: institution.institution_name,
+        noticeType: noticeConfig.label,
+        category: caseData.complaint_category,
+        subject: caseData.subject,
+        description: caseData.description,
+        aphClause: 'APH-10.1',
+        issuingBureau: bureau.name,
+      })
+      setCustomSubject(result.subject)
+      setCustomDirectives(`${result.directives}\n\nLegal Basis: ${result.legalBasis}`)
+      setDeadlineDays(result.responseDeadlineDays)
+      setAiDraftTag(result.engineMode === 'gemini' ? 'Live Gemini AI Draft' : 'Heuristic AI Draft')
+    } finally {
+      setAiDrafting(false)
+    }
+  }
 
   const handlePrint = () => {
     const w = window.open('', '_blank')
@@ -204,6 +241,33 @@ export function OfficialNoticeModal({
         <div className="grid md:grid-cols-12 flex-1 overflow-y-auto">
           {/* Left Column: Notice Configuration */}
           <div className="md:col-span-5 p-4 border-r border-[#cbd5e1] space-y-3 bg-[#f8fafc]">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#e2e8f0]">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#003366]">
+                Notice Configuration
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleAiAutoDraft()}
+                disabled={aiDrafting}
+                className="inline-flex items-center gap-1 bg-[#7c3aed] hover:bg-[#6d28d9] disabled:opacity-60 text-white font-bold text-[11px] px-2.5 py-1 rounded-[3px] transition cursor-pointer shadow-xs"
+              >
+                <Sparkles size={12} className={aiDrafting ? 'animate-spin' : ''} />
+                <span>{aiDrafting ? 'Drafting…' : 'AI Auto-Draft'}</span>
+              </button>
+            </div>
+            {aiDraftTag ? (
+              <div className="rounded-[3px] bg-[#faf5ff] border border-[#ddd6fe] px-2.5 py-1.5 text-[11px] font-semibold text-[#5b21b6] flex items-center justify-between">
+                <span>✨ {aiDraftTag}</span>
+                <button
+                  type="button"
+                  onClick={() => setAiDraftTag(null)}
+                  className="text-[#7c3aed] hover:underline text-[10px] cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
+
             <Field label="Statutory Notice Type">
               <select
                 className={inputClass}

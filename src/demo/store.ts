@@ -1265,6 +1265,7 @@ export function submitPublicComplaint(input: {
   subject: string
   description: string
   priority: Priority
+  confidential_identity?: boolean
   documents?: { name: string; type: string; dataUrl?: string }[]
 }) {
   const inst = state.institutions.find((i) => i.id === input.institution_id)
@@ -1294,10 +1295,13 @@ export function submitPublicComplaint(input: {
     bureau_id: targetBureau.id,
     assigned_officer_id: null,
     complainant_type: input.complainant_type,
-    complainant_name: input.complainant_name,
+    complainant_name: input.confidential_identity
+      ? 'Confidential Complainant (Identity Shielded)'
+      : input.complainant_name,
     complainant_reference: `REF-2026-${inst.state.slice(0, 2).toUpperCase()}-${seq}`,
     complainant_email: input.complainant_email,
     complainant_mobile: input.complainant_mobile,
+    confidential_identity: Boolean(input.confidential_identity),
     complaint_category: input.complaint_category,
     sub_category: input.sub_category,
     incident_date: input.incident_date,

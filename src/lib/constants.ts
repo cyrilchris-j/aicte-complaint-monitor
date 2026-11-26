@@ -3,7 +3,8 @@ import type { Category, Priority, Role } from '../types'
 export const PRODUCT_NAME = 'AICTE CaseSync'
 export const PRODUCT_SUBTITLE =
   'Integrated Institution Complaint Monitoring & Coordination Platform'
-export const PROTOTYPE_LABEL = 'Official Portal'
+export const PROTOTYPE_LABEL = 'Official PWA v2.1'
+export const APP_VERSION = 'v2.1.0'
 
 export const DEMO_PASSWORD = 'AICTE@Admin2026'
 

@@ -12,19 +12,27 @@ import {
   type NoticeDraftResult,
   type CaseDossierSummary,
 } from '../lib/gemini'
-import { Sparkles, ChevronDown, ChevronUp, AlertTriangle, FileText, Layers, BookOpen } from 'lucide-react'
+import { Sparkles, ChevronDown, ChevronUp, AlertTriangle, FileText, Layers, BookOpen, Send } from 'lucide-react'
 import { caseAgeDays } from '../lib/utils'
+import type { NoticeAiDraft } from './OfficialNoticeModal'
 
 interface AiCasePanelProps {
   complaint: ComplaintCase
   institution: Institution
   bureau: Bureau
   relatedCasesCount: number
+  onApplyNoticeDraft?: (draft: NoticeAiDraft) => void
 }
 
 type AiTab = 'summary' | 'aph' | 'dossier' | 'notice'
 
-export function AiCasePanel({ complaint: c, institution: inst, bureau, relatedCasesCount }: AiCasePanelProps) {
+export function AiCasePanel({
+  complaint: c,
+  institution: inst,
+  bureau,
+  relatedCasesCount,
+  onApplyNoticeDraft,
+}: AiCasePanelProps) {
   const [open, setOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<AiTab>('summary')
   const [loading, setLoading] = useState(false)
@@ -180,6 +188,13 @@ export function AiCasePanel({ complaint: c, institution: inst, bureau, relatedCa
                       <p className="text-[11px] font-bold text-[#7c3aed] uppercase tracking-wider mb-1">Suggested Category</p>
                       <p className="font-semibold">{summary.suggestedCategory}</p>
                       <p className="text-[11px] text-[#64748b] mt-0.5">{summary.suggestedSubCategory}</p>
+                    </div>
+                    <div className="bg-white border border-[#e9d5ff] rounded-[3px] p-3">
+                      <p className="text-[11px] font-bold text-[#7c3aed] uppercase tracking-wider mb-1">AI Engine Mode</p>
+                      <p className="font-semibold text-[#5b21b6]">
+                        {summary.engineMode === 'gemini' ? 'Live Gemini AI' : 'Offline Heuristic Fallback'}
+                      </p>
+                      <p className="text-[11px] text-[#64748b] mt-0.5">Works online & offline in PWA</p>
                     </div>
                   </div>
                   <button onClick={() => setSummary(null)} className="text-[11px] text-[#7c3aed] hover:underline cursor-pointer">
@@ -408,10 +423,28 @@ export function AiCasePanel({ complaint: c, institution: inst, bureau, relatedCa
                     <p className="text-[11px] font-bold text-[#b91c1c] uppercase tracking-wider mb-1">Legal Basis</p>
                     <p>{noticeDraft.legalBasis}</p>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="inline-block bg-[#003366] text-white text-[11px] font-bold px-3 py-1 rounded">
                       Response Deadline: {noticeDraft.responseDeadlineDays} days
                     </span>
+                    <span className="inline-block bg-[#ede9fe] text-[#5b21b6] text-[10px] font-bold px-2 py-0.5 rounded border border-[#ddd6fe]">
+                      {noticeDraft.engineMode === 'gemini' ? 'Gemini AI Live' : 'Offline Heuristic Engine'}
+                    </span>
+                    {onApplyNoticeDraft ? (
+                      <Button
+                        onClick={() =>
+                          onApplyNoticeDraft({
+                            subject: noticeDraft.subject,
+                            directives: `${noticeDraft.directives}\n\nLegal Basis: ${noticeDraft.legalBasis}`,
+                            deadlineDays: noticeDraft.responseDeadlineDays,
+                          })
+                        }
+                        className="ml-auto flex items-center gap-1.5 text-[12px]"
+                      >
+                        <Send size={12} />
+                        <span>Apply Draft to Notice Studio →</span>
+                      </Button>
+                    ) : null}
                     <button onClick={() => setNoticeDraft(null)} className="text-[11px] text-[#7c3aed] hover:underline cursor-pointer">
                       Regenerate
                     </button>

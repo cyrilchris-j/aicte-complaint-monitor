@@ -6,6 +6,7 @@ import { NAV_ITEMS, ROLE_LABEL } from '../../lib/constants'
 import { cn } from '../../lib/utils'
 import { getSnapshot, globalSearch, subscribe } from '../../demo/store'
 import { GovernmentTopBar, OfficialAicteHeader } from '../AicteBrand'
+import { PwaInstallBanner } from '../PwaControls'
 import { SihDemoModal } from '../SihDemoModal'
 
 export function AppShell() {
@@ -48,6 +49,9 @@ export function AppShell() {
         officerBureau={bureauCode}
         onLogout={logout}
       />
+
+      {/* PWA Install Prompt Banner */}
+      <PwaInstallBanner />
 
       {/* 3. Official AICTE Navigation Bar (Deep Navy with Saffron Bottom Trim) */}
       <nav className="bg-[#003366] text-white sticky top-0 z-30 shadow-md border-b-4 border-[#ff9933]">

@@ -20,9 +20,11 @@ import { acceptTransfer, dashboardStats, getSnapshot, subscribe, visibleCases } 
 import { KPICard, PageHeader, SlaBadge, StatusBadge } from '../components/ui'
 import { formatDate, slaState } from '../lib/utils'
 import { ROLE_LABEL } from '../lib/constants'
+import { computeAllIri, TIER_STYLES } from '../lib/iri'
 import type { Profile } from '../types'
 import {
   ShieldCheck,
+  ShieldAlert,
   Lock,
   UserCheck,
   AlertTriangle,
@@ -137,7 +139,16 @@ export function DashboardPage() {
     .slice(0, 8)
 
   const escalatedCount = cases.filter((c) => c.status === 'ESCALATED').length
-  const thisMonthCount = cases.filter((c) => c.received_date.startsWith('2026-10')).length
+  const latestMonthKey = useMemo(() => {
+    const months = cases.map((c) => c.received_date.slice(0, 7)).sort()
+    return months.at(-1) ?? '2026-10'
+  }, [cases])
+  const thisMonthCount = cases.filter((c) => c.received_date.startsWith(latestMonthKey)).length
+
+  const iriTopProfiles = useMemo(
+    () => computeAllIri(snapshot.institutions, snapshot.cases, snapshot.links).slice(0, 4),
+    [snapshot.institutions, snapshot.cases, snapshot.links],
+  )
 
   // 1. Case Status Distribution
   const pie = [
@@ -347,9 +358,9 @@ export function DashboardPage() {
           tone={escalatedCount > 0 ? 'danger' : 'neutral'}
         />
         <KPICard
-          label="This Month"
+          label="Latest Month"
           value={thisMonthCount.toLocaleString('en-IN')}
-          hint="October 2026"
+          hint={`Period: ${latestMonthKey}`}
         />
       </div>
 
@@ -498,6 +509,58 @@ export function DashboardPage() {
           </div>
         </section>
       </div>
+
+      {/* INSTITUTIONAL RISK INDEX (IRI) RADAR */}
+      <section className="rounded-[3px] border border-[#cbd5e1] bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between border-b border-[#e2e8f0] pb-3 mb-4 gap-2">
+          <div>
+            <h2 className="text-[16px] font-bold text-[#003366] uppercase tracking-wide flex items-center gap-2">
+              <ShieldAlert size={18} className="text-[#b91c1c]" />
+              Institutional Risk Index (IRI) Radar
+            </h2>
+            <p className="text-[12px] text-[#64748b]">
+              Top monitored campuses ranked by composite volume, SLA overdue rate, severity, response delay &amp; cross-bureau overlap.
+            </p>
+          </div>
+          {(profile.role === 'SUPER_ADMIN' || profile.role === 'SENIOR_MANAGEMENT' || profile.role === 'BUREAU_HEAD') ? (
+            <Link
+              to="/iri"
+              className="text-[12px] font-bold text-[#003366] hover:underline flex items-center gap-1 bg-[#f0f4f8] px-3 py-1.5 rounded-[3px] border border-[#cbd5e1]"
+            >
+              <span>Open Full IRI &amp; Inspection Dossiers</span>
+              <ArrowUpRight size={13} />
+            </Link>
+          ) : null}
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {iriTopProfiles.map((p) => {
+            const styles = TIER_STYLES[p.tier]
+            return (
+              <Link
+                key={p.institution.id}
+                to={`/institutions/${p.institution.id}`}
+                className={`block rounded-[3px] border border-[#e2e8f0] bg-[#f8fafc] p-3 hover:bg-white hover:shadow-xs transition ${styles.row}`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${styles.badge}`}>
+                    {p.tier} · IRI {p.iri}/100
+                  </span>
+                  <span className="text-[11px] font-mono text-[#64748b]">{p.institution.aicte_permanent_id}</span>
+                </div>
+                <p className="font-bold text-[13px] text-[#003366] line-clamp-1">
+                  {p.institution.institution_name}
+                </p>
+                <p className="text-[11px] text-[#64748b] mt-0.5">
+                  {p.institution.state} · {p.totalActive} active · {p.overdueCount} overdue
+                </p>
+                <div className="mt-2 h-1.5 w-full bg-[#e2e8f0] rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full ${styles.bar}`} style={{ width: `${p.iri}%` }} />
+                </div>
+              </Link>
+            )
+          })}
+        </div>
+      </section>
 
       {/* SECTION 11 & 12: OFFICIAL AICTE SYSTEM ROLES & INDIVIDUAL AUTHENTICATION GATEWAY */}
       <section className="rounded-[3px] border border-[#cbd5e1] bg-white p-5 shadow-xs">

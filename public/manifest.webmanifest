@@ -1,0 +1,72 @@
+{
+  "name": "AICTE CaseSync — Institution Complaint Monitor",
+  "short_name": "AICTE CaseSync",
+  "description": "Integrated Institution Complaint Monitoring, Cross-Bureau Coordination, Institutional Risk Index & Public Grievance Redressal Platform (AICTE, Ministry of Education, Govt. of India).",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#f4f7fb",
+  "theme_color": "#003366",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "categories": ["government", "education", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Raise a Complaint",
+      "short_name": "Lodge Grievance",
+      "description": "File an institutional grievance with dual-OTP verification",
+      "url": "/?tab=lodge",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Track Complaint Status",
+      "short_name": "Track Case",
+      "description": "Check live case progression and bureau assignment",
+      "url": "/?tab=track",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Official Officer Login",
+      "short_name": "Admin Gateway",
+      "description": "Sign in to AICTE Bureau & Officer Workspace",
+      "url": "/login",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Risk Index (IRI)",
+      "short_name": "IRI Radar",
+      "description": "Review high-risk institutions and inspection dossiers",
+      "url": "/iri",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

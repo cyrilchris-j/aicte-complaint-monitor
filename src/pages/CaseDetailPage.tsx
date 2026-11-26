@@ -23,7 +23,7 @@ import {
   uploadDocument,
 } from '../demo/store'
 import { CASE_STATUSES, type CaseDocument, type CaseStatus } from '../types'
-import { OfficialNoticeModal } from '../components/OfficialNoticeModal'
+import { OfficialNoticeModal, type NoticeAiDraft } from '../components/OfficialNoticeModal'
 import { AiCasePanel } from '../components/AiCasePanel'
 import { ActionNotice, Breadcrumbs, Button, Card, ConfirmationDialog, DocumentViewerModal, EmptyState, Field, PriorityBadge, SlaBadge, StatusBadge, inputClass } from '../components/ui'
 import { formatDate, formatDateTime, slaState } from '../lib/utils'
@@ -41,6 +41,7 @@ export function CaseDetailPage() {
   const [viewingDoc, setViewingDoc] = useState<CaseDocument | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [noticeModalOpen, setNoticeModalOpen] = useState(false)
+  const [aiNoticeDraft, setAiNoticeDraft] = useState<NoticeAiDraft | null>(null)
   if (!profile) return null
   const c = snapshot.cases.find((x) => x.id === id)
   if (!c) return <EmptyState title="Case not found" body="This case is not in the current workspace or is outside your access." />
@@ -106,6 +107,11 @@ export function CaseDetailPage() {
           <StatusBadge status={c.status} />
           <PriorityBadge priority={c.priority} />
           <SlaBadge state={slaState(c)} />
+          {c.confidential_identity ? (
+            <span className="inline-flex items-center gap-1 rounded-[3px] border border-[#ddd6fe] bg-[#faf5ff] px-2 py-0.5 text-[11px] font-bold text-[#5b21b6] uppercase">
+              🛡 Whistleblower Identity Shielded
+            </span>
+          ) : null}
         </div>
         <dl className="mt-4 grid gap-3 sm:grid-cols-4 text-[13px]">
           <div>
@@ -212,6 +218,10 @@ export function CaseDetailPage() {
         institution={inst}
         bureau={bureau}
         relatedCasesCount={insights.relatedCount}
+        onApplyNoticeDraft={(draft) => {
+          setAiNoticeDraft(draft)
+          setNoticeModalOpen(true)
+        }}
       />
 
       <div className="grid gap-4 xl:grid-cols-3">
@@ -552,12 +562,14 @@ export function CaseDetailPage() {
       />
 
       <OfficialNoticeModal
+        key={aiNoticeDraft ? `ai-${aiNoticeDraft.subject}` : 'default'}
         isOpen={noticeModalOpen}
         onClose={() => setNoticeModalOpen(false)}
         caseData={c}
         institution={inst}
         bureau={bureau}
         officer={profile}
+        initialDraft={aiNoticeDraft}
         onNoticeIssued={(noticeType, noticeNumber, subject, days) => {
           issueOfficialNotice(c.id, noticeType, noticeNumber, subject, days, profile)
           setNotice(`Official ${noticeType} [${noticeNumber}] successfully issued. Mandate set to ${days} days.`)
