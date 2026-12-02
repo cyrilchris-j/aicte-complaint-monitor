@@ -28,6 +28,7 @@ const UsersPage          = lazy(() => import('./pages/UsersPage').then(m => ({ d
 const AuditPage          = lazy(() => import('./pages/AuditPage').then(m => ({ default: m.AuditPage })))
 const SettingsPage       = lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })))
 const IriPage            = lazy(() => import('./pages/IriPage').then(m => ({ default: m.IriPage })))
+const GeoWatchdogPage    = lazy(() => import('./pages/GeoWatchdogPage').then(m => ({ default: m.GeoWatchdogPage })))
 
 export default function App() {
   return (
@@ -67,6 +68,7 @@ export default function App() {
                 </RequireAuth>
               }
             />
+            <Route path="/geo" element={<GeoWatchdogPage />} />
             <Route
               path="/verification"
               element={

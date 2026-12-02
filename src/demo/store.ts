@@ -1,5 +1,6 @@
 import { format } from 'date-fns'
 import { DEMO_PASSWORD, NEXT_ACTIONS } from '../lib/constants'
+import { evaluateSlaWatchdog } from '../lib/slaWatchdog'
 import {
   complaintText,
   detectOverlaps,
@@ -1594,6 +1595,147 @@ export function submitPublicInstitutionResponse(params: {
   })
 
   return { ok: true as const, case_id: c.case_id, institution_name: inst.institution_name }
+}
+
+export interface SlaWatchdogSweepSummary {
+  scanned: number
+  overdueCount: number
+  approachingCount: number
+  escalatedCases: string[]
+  alertsCreated: number
+  sweptAt: string
+}
+
+export function runSlaWatchdogSweep(
+  actor?: Profile,
+  options: { autoEscalate?: boolean } = { autoEscalate: true },
+): SlaWatchdogSweepSummary {
+  const evaluation = evaluateSlaWatchdog({
+    cases: state.cases,
+    institutions: state.institutions,
+    bureaus: state.bureaus,
+    profiles: state.profiles,
+    slaRules: state.slaRules,
+  })
+
+  const actorId = actor?.id ?? 'system'
+  const autoEscalate = options.autoEscalate !== false
+  const escalatedIds: string[] = []
+  const escalatedCaseRefs: string[] = []
+  let alertsCreated = 0
+
+  const sendUniqueAlert = (
+    s: AppState,
+    userId: string | undefined,
+    title: string,
+    message: string,
+    caseId: string,
+    type: string,
+    priority: Priority,
+  ) => {
+    if (!userId) return
+    const exists = s.notifications.some(
+      (n) => n.user_id === userId && n.case_id === caseId && n.title === title && !n.read,
+    )
+    if (exists) return
+    notify(userId, title, message, caseId, type, priority)
+    alertsCreated += 1
+  }
+
+  mutate((s) => {
+    for (const item of evaluation.overdue) {
+      const target = s.cases.find((x) => x.id === item.complaint.id)
+      if (!target) continue
+
+      const instName = item.institution?.institution_name ?? 'Institution'
+      const bureauHead = s.profiles.find(
+        (p) => p.active && p.role === 'BUREAU_HEAD' && p.bureau_id === target.bureau_id,
+      )
+      const regionalOfficer = item.institution?.region
+        ? s.profiles.find(
+            (p) => p.active && p.role === 'REGIONAL_OFFICER' && p.region === item.institution?.region,
+          )
+        : undefined
+      const seniorMgmt = s.profiles.find((p) => p.active && p.role === 'SENIOR_MANAGEMENT')
+
+      if (autoEscalate && item.autoEscalateCandidate && target.status !== 'ESCALATED') {
+        const oldStatus = target.status
+        target.status = 'ESCALATED'
+        addAction(
+          target.id,
+          'SLA_WATCHDOG_ESCALATION',
+          `Automated SLA Watchdog escalated ${target.case_id} (${item.daysOverdue}d overdue, ${target.priority} priority).`,
+          actorId,
+          target.bureau_id,
+          target.bureau_id,
+        )
+        audit(actorId, 'SLA Watchdog Auto-Escalated', 'complaint_case', target.id, oldStatus, 'ESCALATED')
+        escalatedIds.push(target.id)
+        escalatedCaseRefs.push(target.case_id)
+
+        sendUniqueAlert(
+          s,
+          seniorMgmt?.id,
+          `Watchdog Auto-Escalation: ${target.case_id}`,
+          `${target.case_id} (${instName}) was auto-escalated after exceeding SLA by ${item.daysOverdue} days.`,
+          target.id,
+          'ESCALATION',
+          'CRITICAL',
+        )
+      }
+
+      const title = `SLA Watchdog Overdue (${item.daysOverdue}d)`
+      const msg = `${target.case_id} (${instName}) is ${item.daysOverdue} day(s) past its ${item.allowedDays}-day Citizen's Charter SLA.`
+      sendUniqueAlert(s, target.assigned_officer_id ?? undefined, title, msg, target.id, 'SLA', 'CRITICAL')
+      sendUniqueAlert(s, bureauHead?.id, title, msg, target.id, 'SLA', 'CRITICAL')
+      sendUniqueAlert(s, regionalOfficer?.id, title, msg, target.id, 'SLA', 'HIGH')
+    }
+
+    for (const item of evaluation.approaching) {
+      const target = s.cases.find((x) => x.id === item.complaint.id)
+      if (!target) continue
+
+      const instName = item.institution?.institution_name ?? 'Institution'
+      const bureauHead = s.profiles.find(
+        (p) => p.active && p.role === 'BUREAU_HEAD' && p.bureau_id === target.bureau_id,
+      )
+      const title = `SLA Deadline Approaching (${item.daysLeft}d left)`
+      const msg = `${target.case_id} (${instName}) enters warning window (${item.daysLeft} day(s) remaining).`
+      sendUniqueAlert(s, target.assigned_officer_id ?? undefined, title, msg, target.id, 'SLA', 'HIGH')
+      sendUniqueAlert(s, bureauHead?.id, title, msg, target.id, 'SLA', 'MEDIUM')
+    }
+
+    if (escalatedIds.length > 0 || alertsCreated > 0) {
+      audit(
+        actorId,
+        'SLA Watchdog Sweep Executed',
+        'sla_watchdog',
+        'system',
+        null,
+        `Scanned=${evaluation.scannedCount}; Overdue=${evaluation.overdue.length}; Escalated=${escalatedIds.length}; Alerts=${alertsCreated}`,
+      )
+    }
+  })
+
+  if (supabaseEnabled && supabase && escalatedIds.length > 0) {
+    for (const id of escalatedIds) {
+      fireAndForget(
+        supabase
+          .from('complaint_cases')
+          .update({ status: 'ESCALATED', updated_at: nowIso(), last_action_date: nowIso() })
+          .eq('id', id),
+      )
+    }
+  }
+
+  return {
+    scanned: evaluation.scannedCount,
+    overdueCount: evaluation.overdue.length,
+    approachingCount: evaluation.approaching.length,
+    escalatedCases: escalatedCaseRefs,
+    alertsCreated,
+    sweptAt: evaluation.evaluatedAt,
+  }
 }
 
 

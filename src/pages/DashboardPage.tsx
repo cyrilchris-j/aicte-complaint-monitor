@@ -21,6 +21,7 @@ import { KPICard, PageHeader, SlaBadge, StatusBadge } from '../components/ui'
 import { formatDate, slaState } from '../lib/utils'
 import { ROLE_LABEL } from '../lib/constants'
 import { computeAllIri, TIER_STYLES } from '../lib/iri'
+import { evaluateSlaWatchdog } from '../lib/slaWatchdog'
 import type { Profile } from '../types'
 import {
   ShieldCheck,
@@ -36,6 +37,8 @@ import {
   Inbox,
   ArrowUpRight,
   Clock,
+  MapPin,
+  Zap,
 } from 'lucide-react'
 
 const PIE_COLORS = ['#003366', '#0284c7', '#64748b', '#b45309', '#15803d', '#b91c1c']
@@ -150,6 +153,18 @@ export function DashboardPage() {
     [snapshot.institutions, snapshot.cases, snapshot.links],
   )
 
+  const watchdogSummary = useMemo(
+    () =>
+      evaluateSlaWatchdog({
+        cases,
+        institutions: snapshot.institutions,
+        bureaus: snapshot.bureaus,
+        profiles: snapshot.profiles,
+        slaRules: snapshot.slaRules,
+      }),
+    [cases, snapshot.institutions, snapshot.bureaus, snapshot.profiles, snapshot.slaRules],
+  )
+
   // 1. Case Status Distribution
   const pie = [
     { name: 'New', value: stats.byStatus.NEW ?? 0 },
@@ -232,6 +247,13 @@ export function DashboardPage() {
         }
         actions={
           <div className="flex items-center gap-2">
+            <Link
+              to="/geo"
+              className="bg-[#eef4fa] hover:bg-[#dce8f5] text-[#003366] border border-[#cbd5e1] text-[12px] font-bold px-3 py-1.5 rounded-[3px] shadow-xs flex items-center gap-1.5"
+            >
+              <MapPin size={14} className="text-[#ff9933]" />
+              <span>Geo &amp; SLA Radar</span>
+            </Link>
             <Link
               to="/complaints/new"
               className="bg-[#003366] hover:bg-[#002244] text-white text-[12px] font-bold px-3 py-1.5 rounded-[3px] shadow-xs flex items-center gap-1.5"
@@ -560,6 +582,32 @@ export function DashboardPage() {
             )
           })}
         </div>
+      </section>
+
+      {/* GEO-HEATMAP & AUTOMATED SLA WATCHDOG COMMAND STRIP */}
+      <section className="rounded-[3px] border border-[#cbd5e1] bg-white p-4 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <span className="p-2.5 rounded-[3px] bg-[#eff6ff] text-[#003366] border border-[#bfdbfe] shrink-0">
+            <Zap size={18} className="text-[#b91c1c]" />
+          </span>
+          <div>
+            <h2 className="text-[14px] font-bold text-[#003366] uppercase tracking-wide flex items-center gap-2">
+              <span>Automated SLA Watchdog &amp; India Geo-Heatmap</span>
+            </h2>
+            <p className="text-[12px] text-[#475569] mt-0.5">
+              Watchdog Status: <strong className="text-[#b91c1c]">{watchdogSummary.overdue.length} overdue</strong> ·{' '}
+              <strong className="text-[#b45309]">{watchdogSummary.approaching.length} approaching SLA</strong> ·{' '}
+              <strong className="text-[#5b21b6]">{watchdogSummary.autoEscalateCandidates.length} auto-escalation ready</strong> across India regions.
+            </p>
+          </div>
+        </div>
+        <Link
+          to="/geo"
+          className="bg-[#003366] hover:bg-[#002244] text-white font-bold text-[12px] px-4 py-2 rounded-[3px] flex items-center gap-1.5 shadow-xs transition shrink-0"
+        >
+          <MapPin size={14} className="text-[#ff9933]" />
+          <span>Open Geo-Heatmap &amp; Run Watchdog</span>
+        </Link>
       </section>
 
       {/* SECTION 11 & 12: OFFICIAL AICTE SYSTEM ROLES & INDIVIDUAL AUTHENTICATION GATEWAY */}

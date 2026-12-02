@@ -67,6 +67,13 @@
       "description": "Review high-risk institutions and inspection dossiers",
       "url": "/iri",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Geo & SLA Watchdog",
+      "short_name": "Geo & SLA",
+      "description": "India grievance heatmap and automated SLA breach watchdog",
+      "url": "/geo",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

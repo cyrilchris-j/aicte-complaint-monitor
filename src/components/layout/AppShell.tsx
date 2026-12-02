@@ -1,10 +1,10 @@
 import { ChevronDown, Menu, Search, X, PlusCircle, Sparkles } from 'lucide-react'
-import { Suspense, useMemo, useState, useSyncExternalStore } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { NAV_ITEMS, ROLE_LABEL } from '../../lib/constants'
-import { cn } from '../../lib/utils'
-import { getSnapshot, globalSearch, subscribe } from '../../demo/store'
+import { cn, slaState } from '../../lib/utils'
+import { getSnapshot, globalSearch, runSlaWatchdogSweep, subscribe, visibleCases } from '../../demo/store'
 import { GovernmentTopBar, OfficialAicteHeader } from '../AicteBrand'
 import { PwaInstallBanner } from '../PwaControls'
 import { SihDemoModal } from '../SihDemoModal'
@@ -24,6 +24,14 @@ export function AppShell() {
     () => (profile && searchOpen ? globalSearch(q, profile) : null),
     [q, profile, searchOpen],
   )
+  const sweptProfileRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!profile) return
+    if (sweptProfileRef.current === profile.id) return
+    sweptProfileRef.current = profile.id
+    runSlaWatchdogSweep(profile, { autoEscalate: false })
+  }, [profile])
 
   if (!profile) return null
 
@@ -33,6 +41,7 @@ export function AppShell() {
 
   const unread = snapshot.notifications.filter((n) => n.user_id === profile.id && !n.read).length
   const overlapCount = snapshot.links.filter((l) => !l.dismissed && l.relationship_type === 'CROSS_BUREAU_OVERLAP').length
+  const overdueSlaCount = visibleCases(profile).filter((c) => slaState(c) === 'OVERDUE').length
 
   const bureau = snapshot.bureaus.find((b) => b.id === profile.bureau_id)
   const bureauCode = bureau ? bureau.code : profile.role === 'SUPER_ADMIN' ? 'Headquarters' : 'Regulation'
@@ -83,6 +92,11 @@ export function AppShell() {
                   {item.to === '/overlap' && overlapCount > 0 ? (
                     <span className="bg-[#ff9933] text-[#002244] font-black text-[10px] px-1.5 py-0.2 rounded-full font-mono">
                       {overlapCount}
+                    </span>
+                  ) : null}
+                  {item.to === '/geo' && overdueSlaCount > 0 ? (
+                    <span className="bg-[#dc2626] text-white font-black text-[10px] px-1.5 py-0.2 rounded-full font-mono">
+                      {overdueSlaCount}
                     </span>
                   ) : null}
                   {item.to === '/notifications' && unread > 0 ? (

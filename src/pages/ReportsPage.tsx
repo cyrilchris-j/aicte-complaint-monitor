@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Too
 import { useAuth } from '../context/AuthContext'
 import { dashboardStats, getSnapshot, subscribe, visibleCases } from '../demo/store'
 import { Button, Card, Field, PageHeader, inputClass } from '../components/ui'
+import { IndiaGeoHeatmap } from '../components/IndiaGeoHeatmap'
 import { csvEscape, downloadText, isPendingStatus } from '../lib/utils'
 import { CASE_STATUSES } from '../types'
 
@@ -268,6 +269,18 @@ export function ReportsPage() {
           <p className="text-[14px]">Confirmed links: {snapshot.links.filter((l) => l.confirmed).length}</p>
         </Card>
       </div>
+
+      <section className="space-y-3 pt-2">
+        <h2 className="text-[16px] font-bold text-[#003366] uppercase tracking-wide">
+          Geographic State &amp; Regional Hotspot Intelligence
+        </h2>
+        <IndiaGeoHeatmap
+          institutions={snapshot.institutions}
+          cases={cases}
+          links={snapshot.links}
+          profile={profile}
+        />
+      </section>
     </div>
   )
 }

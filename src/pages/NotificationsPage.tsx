@@ -1,25 +1,75 @@
 import { useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { getSnapshot, markAllNotificationsRead, markNotificationRead, subscribe } from '../demo/store'
-import { Button, EmptyState, PageHeader } from '../components/ui'
+import { getSnapshot, markAllNotificationsRead, markNotificationRead, runSlaWatchdogSweep, subscribe } from '../demo/store'
+import { dispatchPwaNotification, requestBrowserAlertPermission } from '../lib/slaWatchdog'
+import { ActionNotice, Button, EmptyState, PageHeader } from '../components/ui'
 import { formatDateTime } from '../lib/utils'
+import { BellRing, Zap } from 'lucide-react'
 
 export function NotificationsPage() {
   const { profile } = useAuth()
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const [filter, setFilter] = useState('ALL')
+  const [notice, setNotice] = useState<string | null>(null)
+  const [notifPerm, setNotifPerm] = useState<string>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
+  )
   if (!profile) return null
   const list = snapshot.notifications
     .filter((n) => n.user_id === profile.id)
     .filter((n) => (filter === 'ALL' ? true : filter === 'UNREAD' ? !n.read : n.notification_type === filter))
-  const types = ['ALL', 'UNREAD', 'OVERLAP', 'SLA', 'TRANSFER', 'ASSIGNMENT', 'RESPONSE']
+  const types = ['ALL', 'UNREAD', 'SLA', 'ESCALATION', 'OVERLAP', 'TRANSFER', 'ASSIGNMENT', 'RESPONSE', 'NEW_CASE']
+
+  const handleSweep = async () => {
+    const res = runSlaWatchdogSweep(profile, { autoEscalate: true })
+    setNotice(
+      `SLA Watchdog scanned ${res.scanned} active cases: ${res.overdueCount} overdue, ${res.approachingCount} approaching deadline, ${res.escalatedCases.length} escalated, ${res.alertsCreated} new alert(s) created.`,
+    )
+    if (res.alertsCreated > 0 || res.escalatedCases.length > 0) {
+      await dispatchPwaNotification(
+        'AICTE SLA Watchdog Alert',
+        `${res.overdueCount} overdue · ${res.escalatedCases.length} escalated · ${res.alertsCreated} new alert(s).`,
+        '/notifications',
+      )
+    }
+  }
+
+  const handleEnableBrowserAlerts = async () => {
+    const perm = await requestBrowserAlertPermission()
+    setNotifPerm(perm)
+    if (perm === 'granted') {
+      await dispatchPwaNotification('AICTE PWA Alerts Enabled', 'SLA Watchdog and escalation alerts will now appear on this device.', '/notifications')
+      setNotice('Browser / PWA alerts enabled.')
+    } else if (perm === 'denied') {
+      setNotice('Browser notifications are blocked in site settings.')
+    }
+  }
+
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader
         title="Alerts & notifications"
-        actions={<Button variant="secondary" onClick={() => markAllNotificationsRead(profile.id)}>Mark all read</Button>}
+        subtitle="Real-time SLA Watchdog warnings, Bureau transfers, escalation orders, and cross-bureau overlap alerts."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {notifPerm !== 'granted' && notifPerm !== 'unsupported' ? (
+              <Button variant="secondary" onClick={() => void handleEnableBrowserAlerts()} className="flex items-center gap-1.5">
+                <BellRing size={14} />
+                <span>Enable PWA Alerts</span>
+              </Button>
+            ) : null}
+            <Button onClick={() => void handleSweep()} className="flex items-center gap-1.5">
+              <Zap size={14} />
+              <span>Run SLA Watchdog</span>
+            </Button>
+            <Button variant="secondary" onClick={() => markAllNotificationsRead(profile.id)}>
+              Mark all read
+            </Button>
+          </div>
+        }
       />
+      <ActionNotice message={notice} onDismiss={() => setNotice(null)} />
       <div className="mb-3 flex flex-wrap gap-2">
         {types.map((t) => (
           <button
