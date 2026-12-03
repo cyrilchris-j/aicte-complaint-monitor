@@ -33,6 +33,9 @@ import type {
   Priority,
   Profile,
   Role,
+  ShcAttendanceStatus,
+  ShcHearing,
+  ShcRecommendedOrder,
   VerificationStatus,
 } from '../types'
 
@@ -63,7 +66,12 @@ function load(): AppState {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as AppState
-      if (parsed.profiles?.length && parsed.institutions?.length && parsed.cases?.length) return parsed
+      if (parsed.profiles?.length && parsed.institutions?.length && parsed.cases?.length) {
+        return {
+          ...parsed,
+          hearings: parsed.hearings ?? buildSeedState().hearings,
+        }
+      }
     }
   } catch {
     /* ignore */
@@ -92,6 +100,7 @@ function emit() {
     profiles: [...state.profiles],
     institutions: [...state.institutions],
     slaRules: [...state.slaRules],
+    hearings: [...state.hearings],
     settings: { ...state.settings, overlapThresholds: { ...state.settings.overlapThresholds } },
   }
   persist()
@@ -1736,6 +1745,222 @@ export function runSlaWatchdogSweep(
     alertsCreated,
     sweptAt: evaluation.evaluatedAt,
   }
+}
+
+export function scheduleShcHearing(
+  input: {
+    case_id: string
+    hearing_date: string
+    hearing_time: string
+    mode: ShcHearing['mode']
+    vc_link: string
+    panel_member_ids: string[]
+    institution_rep_name?: string
+    institution_rep_designation?: string
+  },
+  actor: Profile,
+): ShcHearing | null {
+  const c = state.cases.find((x) => x.id === input.case_id)
+  if (!c) return null
+  const inst = state.institutions.find((i) => i.id === c.institution_id)
+  const bureau = state.bureaus.find((b) => b.id === c.bureau_id)
+  const seq = state.hearings.filter((h) => h.case_id === c.id).length + 1
+  const now = nowIso()
+
+  const hearing: ShcHearing = {
+    id: uid('shc'),
+    case_id: c.id,
+    institution_id: c.institution_id,
+    hearing_ref: `AICTE/SHC/${bureau?.code ?? 'HQ'}/2026/${c.case_id.split('-').at(-1) ?? '001'}-H${seq}`,
+    hearing_date: input.hearing_date,
+    hearing_time: input.hearing_time,
+    mode: input.mode,
+    vc_link: input.vc_link.trim(),
+    panel_member_ids: input.panel_member_ids,
+    complainant_attendance: 'PENDING',
+    institution_rep_name: input.institution_rep_name?.trim() || 'Principal / Authorized Representative',
+    institution_rep_designation:
+      input.institution_rep_designation?.trim() || (inst?.institution_name ?? 'Institution Head'),
+    institution_attendance: 'PENDING',
+    minutes_of_hearing: '',
+    recommended_order: null,
+    order_summary: '',
+    status: 'SCHEDULED',
+    created_by: actor.id,
+    concluded_by: null,
+    concluded_at: null,
+    created_at: now,
+    updated_at: now,
+  }
+
+  mutate((s) => {
+    s.hearings.unshift(hearing)
+    const targetCase = s.cases.find((x) => x.id === c.id)
+    if (targetCase) {
+      if (targetCase.status === 'NEW' || targetCase.status === 'UNDER_REVIEW') {
+        targetCase.status = 'UNDER_PROCESS'
+      }
+      addAction(
+        targetCase.id,
+        'SHC_HEARING_SCHEDULED',
+        `Standing Hearing Committee [${hearing.hearing_ref}] scheduled for ${hearing.hearing_date} at ${hearing.hearing_time} (${hearing.mode.replaceAll('_', ' ')}). Panel: ${hearing.panel_member_ids.length} member(s).`,
+        actor.id,
+        targetCase.bureau_id,
+        targetCase.bureau_id,
+      )
+    }
+
+    audit(
+      actor.id,
+      'Scheduled SHC Hearing',
+      'complaint_case',
+      c.id,
+      null,
+      `${hearing.hearing_ref} on ${hearing.hearing_date} ${hearing.hearing_time}`,
+    )
+
+    for (const memberId of hearing.panel_member_ids) {
+      if (memberId !== actor.id) {
+        notify(
+          memberId,
+          `SHC Panel Hearing Scheduled: ${c.case_id}`,
+          `You are nominated to Standing Hearing Committee [${hearing.hearing_ref}] for ${inst?.institution_name ?? 'Institution'} on ${hearing.hearing_date} at ${hearing.hearing_time}.`,
+          c.id,
+          'HEARING',
+          'HIGH',
+        )
+      }
+    }
+  })
+
+  return hearing
+}
+
+export function updateShcHearingMinutes(
+  hearingId: string,
+  patch: {
+    complainant_attendance: ShcAttendanceStatus
+    institution_rep_name: string
+    institution_rep_designation: string
+    institution_attendance: ShcAttendanceStatus
+    minutes_of_hearing: string
+    recommended_order: ShcRecommendedOrder | null
+    order_summary: string
+    conclude?: boolean
+    adjourn?: boolean
+    applyCaseStatus?: boolean
+  },
+  actor: Profile,
+): ShcHearing | null {
+  let updatedHearing: ShcHearing | null = null
+
+  mutate((s) => {
+    const h = s.hearings.find((x) => x.id === hearingId)
+    if (!h) return
+    const prevStatus = h.status
+    const now = nowIso()
+
+    h.complainant_attendance = patch.complainant_attendance
+    h.institution_rep_name = patch.institution_rep_name.trim()
+    h.institution_rep_designation = patch.institution_rep_designation.trim()
+    h.institution_attendance = patch.institution_attendance
+    h.minutes_of_hearing = patch.minutes_of_hearing.trim()
+    h.recommended_order = patch.recommended_order
+    h.order_summary = patch.order_summary.trim()
+    h.updated_at = now
+
+    if (patch.conclude) {
+      h.status = 'CONCLUDED'
+      h.concluded_by = actor.id
+      h.concluded_at = now
+    } else if (patch.adjourn) {
+      h.status = 'ADJOURNED'
+    } else if (h.minutes_of_hearing) {
+      h.status = 'IN_SESSION'
+    }
+
+    const targetCase = s.cases.find((x) => x.id === h.case_id)
+    if (targetCase) {
+      const orderText = h.recommended_order ? h.recommended_order.replaceAll('_', ' ') : 'PENDING ORDER'
+      if (patch.conclude) {
+        addAction(
+          targetCase.id,
+          'SHC_MINUTES_RECORDED',
+          `SHC [${h.hearing_ref}] concluded. Attendance — Complainant: ${h.complainant_attendance}, Institution: ${h.institution_attendance}. Recommended Order: ${orderText}. ${h.order_summary}`,
+          actor.id,
+          targetCase.bureau_id,
+          targetCase.bureau_id,
+        )
+
+        if (patch.applyCaseStatus && h.recommended_order) {
+          const oldCaseStatus = targetCase.status
+          if (h.recommended_order === 'CLOSURE_DISPOSED') {
+            targetCase.status = 'DISPOSED'
+            targetCase.actual_disposal_date = now
+          } else if (h.recommended_order === 'INTAKE_REDUCTION') {
+            targetCase.status = 'ESCALATED'
+          } else if (h.recommended_order === 'SHOW_CAUSE_COMPLIANCE' || h.recommended_order === 'FINE_OR_REFUND') {
+            targetCase.status = 'PENDING_INFORMATION'
+          }
+          if (targetCase.status !== oldCaseStatus) {
+            audit(
+              actor.id,
+              'SHC Order Updated Case Status',
+              'complaint_case',
+              targetCase.id,
+              oldCaseStatus,
+              targetCase.status,
+            )
+          }
+        }
+
+        audit(
+          actor.id,
+          'Concluded SHC Hearing & Proceedings Order',
+          'shc_hearing',
+          h.id,
+          prevStatus,
+          `${h.hearing_ref}: ${orderText}`,
+        )
+
+        for (const memberId of h.panel_member_ids) {
+          if (memberId !== actor.id) {
+            notify(
+              memberId,
+              `SHC Proceedings Concluded: ${targetCase.case_id}`,
+              `Minutes and order (${orderText}) recorded for ${h.hearing_ref}.`,
+              targetCase.id,
+              'HEARING',
+              'HIGH',
+            )
+          }
+        }
+      } else {
+        audit(
+          actor.id,
+          patch.adjourn ? 'Adjourned SHC Hearing' : 'Updated SHC Hearing Minutes',
+          'shc_hearing',
+          h.id,
+          prevStatus,
+          h.status,
+        )
+        if (patch.adjourn) {
+          addAction(
+            targetCase.id,
+            'SHC_HEARING_ADJOURNED',
+            `SHC [${h.hearing_ref}] adjourned. ${h.minutes_of_hearing.slice(0, 180)}`,
+            actor.id,
+            targetCase.bureau_id,
+            targetCase.bureau_id,
+          )
+        }
+      }
+    }
+
+    updatedHearing = { ...h }
+  })
+
+  return updatedHearing
 }
 
 

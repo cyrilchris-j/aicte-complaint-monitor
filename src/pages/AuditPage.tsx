@@ -32,11 +32,15 @@ const ACTION_CATEGORIES = [
   { id: 'TRANSFER', label: 'Bureau Transfers' },
   { id: 'LINK', label: 'Overlap & Linking' },
   { id: 'NOTICE', label: 'Notices & Demands' },
+  { id: 'HEARING', label: 'SHC Hearings' },
   { id: 'ADMIN', label: 'Settings & SLA' },
 ] as const
 
 function getActionBadgeStyle(action: string) {
   const act = action.toUpperCase()
+  if (act.includes('SHC') || act.includes('HEARING')) {
+    return 'bg-[#eef2ff] text-[#3730a3] border-[#c7d2fe]'
+  }
   if (act.includes('TRANSFER') || act.includes('TRANSFERRED')) {
     return 'bg-[#eff6ff] text-[#1d4ed8] border-[#bfdbfe]'
   }
@@ -135,6 +139,13 @@ export function AuditPage() {
           a.action.toLowerCase().includes('notice') ||
           a.action.toLowerCase().includes('response') ||
           a.action.toLowerCase().includes('information')
+        )
+      }
+      if (categoryFilter === 'HEARING') {
+        return (
+          a.entity_type === 'shc_hearing' ||
+          a.action.toLowerCase().includes('shc') ||
+          a.action.toLowerCase().includes('hearing')
         )
       }
       if (categoryFilter === 'ADMIN') {
@@ -543,7 +554,13 @@ export function AuditPage() {
               ) : (
                 paginatedLogs.map((a) => {
                   const user = snapshot.profiles.find((p) => p.id === a.user_id)
-                  const targetCase = a.entity_type === 'complaint_case' ? snapshot.cases.find((c) => c.id === a.entity_id) : null
+                  const targetHearing = a.entity_type === 'shc_hearing' ? (snapshot.hearings ?? []).find((h) => h.id === a.entity_id) : null
+                  const targetCase =
+                    a.entity_type === 'complaint_case'
+                      ? snapshot.cases.find((c) => c.id === a.entity_id)
+                      : targetHearing
+                        ? snapshot.cases.find((c) => c.id === targetHearing.case_id)
+                        : null
                   const targetInst = a.entity_type === 'institution' ? snapshot.institutions.find((i) => i.id === a.entity_id) : null
 
                   return (

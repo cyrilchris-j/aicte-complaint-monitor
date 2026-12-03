@@ -22,11 +22,14 @@ import {
   updateVerification,
   uploadDocument,
 } from '../demo/store'
-import { CASE_STATUSES, type CaseDocument, type CaseStatus } from '../types'
+import { CASE_STATUSES, type CaseDocument, type CaseStatus, type ShcHearing } from '../types'
 import { OfficialNoticeModal, type NoticeAiDraft } from '../components/OfficialNoticeModal'
+import { ShcHearingStudioModal } from '../components/ShcHearingStudioModal'
 import { AiCasePanel } from '../components/AiCasePanel'
+import { SHC_ORDER_LABELS } from '../lib/constants'
 import { ActionNotice, Breadcrumbs, Button, Card, ConfirmationDialog, DocumentViewerModal, EmptyState, Field, PriorityBadge, SlaBadge, StatusBadge, inputClass } from '../components/ui'
 import { formatDate, formatDateTime, slaState } from '../lib/utils'
+import { Calendar, Gavel, Video } from 'lucide-react'
 
 export function CaseDetailPage() {
   const { id } = useParams()
@@ -42,6 +45,8 @@ export function CaseDetailPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [noticeModalOpen, setNoticeModalOpen] = useState(false)
   const [aiNoticeDraft, setAiNoticeDraft] = useState<NoticeAiDraft | null>(null)
+  const [shcModalOpen, setShcModalOpen] = useState(false)
+  const [editingHearing, setEditingHearing] = useState<ShcHearing | null>(null)
   if (!profile) return null
   const c = snapshot.cases.find((x) => x.id === id)
   if (!c) return <EmptyState title="Case not found" body="This case is not in the current workspace or is outside your access." />
@@ -57,6 +62,7 @@ export function CaseDetailPage() {
     (p) => p.active && (p.role === 'CASE_OFFICER' || p.role === 'REGIONAL_OFFICER' || p.role === 'BUREAU_HEAD'),
   )
   const suspicious = snapshot.suspiciousPatterns.find((s) => s.related_case_ids.includes(c.id))
+  const caseHearings = (snapshot.hearings ?? []).filter((h) => h.case_id === c.id)
 
   return (
     <div className="space-y-4">
@@ -364,6 +370,17 @@ export function CaseDetailPage() {
                   </Button>
                   <Button
                     variant="secondary"
+                    className="border-[#003366] text-[#003366] flex items-center justify-center gap-1.5 font-bold"
+                    onClick={() => {
+                      setEditingHearing(null)
+                      setShcModalOpen(true)
+                    }}
+                  >
+                    <Gavel size={14} />
+                    <span>Schedule SHC Hearing</span>
+                  </Button>
+                  <Button
+                    variant="secondary"
                     onClick={() => {
                       requestInstitutionResponse(c.id, 'Institution is requested to furnish comments with supporting records within 7 days.', profile)
                       setNotice('Formal notice dispatched to institution. Status updated to Pending Institution Response.')
@@ -503,6 +520,131 @@ export function CaseDetailPage() {
         )}
       </Card>
 
+      {/* Standing Hearing Committee (SHC) Docket */}
+      <Card
+        title={`Standing Hearing Committee (SHC) Docket (${caseHearings.length})`}
+        actions={
+          canWrite ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setEditingHearing(null)
+                setShcModalOpen(true)
+              }}
+              className="flex items-center gap-1.5 text-[12px]"
+            >
+              <Calendar size={13} />
+              <span>Schedule SHC Sitting</span>
+            </Button>
+          ) : null
+        }
+      >
+        {caseHearings.length === 0 ? (
+          <EmptyState
+            title="No SHC hearings scheduled yet"
+            body="Schedule a Standing Hearing Committee (SHC) sitting to convene cross-bureau panel members, track attendance, and record statutory proceedings."
+          />
+        ) : (
+          <div className="space-y-3">
+            {caseHearings.map((h) => {
+              const statusColors: Record<string, string> = {
+                SCHEDULED: 'bg-[#e0f2fe] text-[#0369a1] border-[#bae6fd]',
+                IN_SESSION: 'bg-[#fef3c7] text-[#b45309] border-[#fde68a]',
+                CONCLUDED: 'bg-[#dcfce7] text-[#15803d] border-[#bbf7d0]',
+                ADJOURNED: 'bg-[#f1f5f9] text-[#475569] border-[#cbd5e1]',
+              }
+              return (
+                <div
+                  key={h.id}
+                  className="rounded-[3px] border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-[13px] text-[#003366]">
+                        {h.hearing_ref}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${statusColors[h.status] ?? ''}`}>
+                        {h.status.replaceAll('_', ' ')}
+                      </span>
+                      <span className="text-[12px] font-semibold text-[#334155]">
+                        {h.hearing_date} · {h.hearing_time} IST ({h.mode.replaceAll('_', ' ')})
+                      </span>
+                    </div>
+                    {canWrite ? (
+                      <Button
+                        variant={h.status === 'CONCLUDED' ? 'secondary' : 'primary'}
+                        onClick={() => {
+                          setEditingHearing(h)
+                          setShcModalOpen(true)
+                        }}
+                        className="text-[12px] flex items-center gap-1.5"
+                      >
+                        <Gavel size={13} />
+                        <span>
+                          {h.status === 'CONCLUDED' ? 'View / Print Proceedings Order' : 'Conduct Hearing & Record Minutes'}
+                        </span>
+                      </Button>
+                    ) : null}
+                  </div>
+
+                  {h.vc_link ? (
+                    <p className="text-[12px] text-[#1e40af] flex items-center gap-1.5 font-mono">
+                      <Video size={13} />
+                      <span>Room / Link: {h.vc_link}</span>
+                    </p>
+                  ) : null}
+
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                    <span className="font-bold text-[#64748b] self-center mr-1">SHC Panel:</span>
+                    {h.panel_member_ids.map((pid) => {
+                      const member = snapshot.profiles.find((p) => p.id === pid)
+                      const bCode = snapshot.bureaus.find((b) => b.id === member?.bureau_id)?.code ?? 'HQ'
+                      return (
+                        <span
+                          key={pid}
+                          className="bg-white border border-[#cbd5e1] text-[#003366] font-semibold px-2 py-0.5 rounded"
+                        >
+                          {member?.full_name ?? pid} ({bCode})
+                        </span>
+                      )
+                    })}
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2 text-[12px] bg-white border border-[#e2e8f0] rounded-[3px] p-2.5">
+                    <div>
+                      <span className="text-[#64748b]">Complainant Attendance:</span>{' '}
+                      <strong className="text-[#003366]">{h.complainant_attendance}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#64748b]">Institution Rep ({h.institution_rep_name}):</span>{' '}
+                      <strong className="text-[#003366]">{h.institution_attendance}</strong>
+                    </div>
+                  </div>
+
+                  {h.minutes_of_hearing ? (
+                    <div className="rounded-[3px] border border-[#e2e8f0] bg-white p-3 text-[12px]">
+                      <p className="font-bold text-[#003366] uppercase text-[10px] tracking-wider mb-1">
+                        Minutes of Hearing
+                      </p>
+                      <p className="whitespace-pre-line text-[#334155]">{h.minutes_of_hearing}</p>
+                    </div>
+                  ) : null}
+
+                  {h.recommended_order ? (
+                    <div className="rounded-[3px] border border-[#fde68a] bg-[#fffbeb] p-3 text-[12px]">
+                      <p className="font-bold text-[#92400e]">
+                        Recommended Order: {SHC_ORDER_LABELS[h.recommended_order] ?? h.recommended_order}
+                      </p>
+                      {h.order_summary ? <p className="mt-1 text-[#78350f]">{h.order_summary}</p> : null}
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </Card>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Action timeline">
           <ol className="space-y-3">
@@ -579,6 +721,23 @@ export function CaseDetailPage() {
           issueOfficialNotice(c.id, noticeType, noticeNumber, subject, days, profile)
           setNotice(`Official ${noticeType} [${noticeNumber}] successfully issued. Mandate set to ${days} days.`)
         }}
+      />
+
+      <ShcHearingStudioModal
+        key={editingHearing?.id ?? `new-shc-${c.id}`}
+        isOpen={shcModalOpen}
+        onClose={() => {
+          setShcModalOpen(false)
+          setEditingHearing(null)
+        }}
+        caseData={c}
+        institution={inst}
+        bureau={bureau}
+        officer={profile}
+        profiles={snapshot.profiles}
+        bureaus={snapshot.bureaus}
+        editingHearing={editingHearing}
+        onSaved={(msg) => setNotice(msg)}
       />
     </div>
   )

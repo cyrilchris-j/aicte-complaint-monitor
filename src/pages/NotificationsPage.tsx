@@ -19,7 +19,7 @@ export function NotificationsPage() {
   const list = snapshot.notifications
     .filter((n) => n.user_id === profile.id)
     .filter((n) => (filter === 'ALL' ? true : filter === 'UNREAD' ? !n.read : n.notification_type === filter))
-  const types = ['ALL', 'UNREAD', 'SLA', 'ESCALATION', 'OVERLAP', 'TRANSFER', 'ASSIGNMENT', 'RESPONSE', 'NEW_CASE']
+  const types = ['ALL', 'UNREAD', 'SLA', 'ESCALATION', 'HEARING', 'OVERLAP', 'TRANSFER', 'ASSIGNMENT', 'RESPONSE', 'NEW_CASE']
 
   const handleSweep = async () => {
     const res = runSlaWatchdogSweep(profile, { autoEscalate: true })

@@ -10,6 +10,7 @@ import type {
   Institution,
   Notification,
   Profile,
+  ShcHearing,
   SlaRule,
 } from '../types'
 import { embedText } from '../lib/overlap'
@@ -1500,6 +1501,65 @@ export function buildSeedState(): AppState {
         created_at: dateStr(5),
       },
     ],
+    hearings: [
+      {
+        id: 'shc-001',
+        case_id: 'case-001',
+        institution_id: 'inst-001',
+        hearing_ref: 'AICTE/SHC/RB/2026/001084-H1',
+        hearing_date: '2026-12-08',
+        hearing_time: '11:00',
+        mode: 'NIC_VC',
+        vc_link: 'https://meet.vc.nic.in/aicte-shc-rb-001084',
+        panel_member_ids: [
+          OFFICIAL_PROFILES[1].id, // Advisor
+          OFFICIAL_PROFILES[2].id, // RB Head
+          OFFICIAL_PROFILES[3].id, // PGRC Head
+        ],
+        complainant_attendance: 'PENDING',
+        institution_rep_name: 'Dr. K. Balasubramanian',
+        institution_rep_designation: 'Principal, ABC College of Engineering & Technology',
+        institution_attendance: 'PENDING',
+        minutes_of_hearing: '',
+        recommended_order: null,
+        order_summary: '',
+        status: 'SCHEDULED',
+        created_by: OFFICIAL_PROFILES[2].id,
+        concluded_by: null,
+        concluded_at: null,
+        created_at: dateStr(1),
+        updated_at: dateStr(1),
+      },
+      {
+        id: 'shc-002',
+        case_id: 'case-013',
+        institution_id: 'inst-007',
+        hearing_ref: 'AICTE/SHC/RB/2026/001077-H1',
+        hearing_date: '2026-11-28',
+        hearing_time: '15:00',
+        mode: 'HYBRID',
+        vc_link: 'https://meet.vc.nic.in/aicte-shc-rb-001077',
+        panel_member_ids: [
+          OFFICIAL_PROFILES[1].id,
+          OFFICIAL_PROFILES[2].id,
+        ],
+        complainant_attendance: 'PRESENT',
+        institution_rep_name: 'Prof. A. Chatterjee',
+        institution_rep_designation: 'Director, Bengal College of Engineering & Technology',
+        institution_attendance: 'PRESENT',
+        minutes_of_hearing:
+          '1. Regional Office verification confirmed admission of 120 students in unapproved AI & Data Science division without Extension of Approval (EoA).\n2. Institution admitted procedural lapse during counselling and requested ex-post facto ratification.\n3. Committee noted breach of APH Chapter II & Section 10 regulations.',
+        recommended_order: 'INTAKE_REDUCTION',
+        order_summary:
+          'Recommend 25% supernumerary intake reduction for Academic Year 2027-28 and immediate transfer of unauthorized cohort to approved branches subject to Council ratification.',
+        status: 'CONCLUDED',
+        created_by: OFFICIAL_PROFILES[2].id,
+        concluded_by: OFFICIAL_PROFILES[1].id,
+        concluded_at: dateStr(2),
+        created_at: dateStr(6),
+        updated_at: dateStr(2),
+      },
+    ] satisfies ShcHearing[],
     sessionProfileId: null,
   }
 }

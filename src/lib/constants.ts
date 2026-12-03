@@ -209,6 +209,14 @@ export const NEXT_ACTIONS: Record<string, string> = {
   CLOSED: 'Case permanently closed. Record remains accessible for Institution 360° analytics.',
 }
 
+export const SHC_ORDER_LABELS: Record<string, string> = {
+  INTAKE_REDUCTION: 'Intake Reduction / Seat Freeze (APH 10.4)',
+  FINE_OR_REFUND: 'Fee Refund / Financial Penalty Directive',
+  SHOW_CAUSE_COMPLIANCE: 'Time-Bound Compliance & Re-Inspection',
+  CLOSURE_DISPOSED: 'Satisfactory Compliance — Dispose & Close Case',
+  DEFERRED_NEXT_HEARING: 'Adjourn & List for Next SHC Sitting',
+}
+
 export function slaDays(category: Category, priority: Priority): { allowed: number; warning: number } {
   const base = priority === 'CRITICAL' ? 7 : priority === 'HIGH' ? 15 : priority === 'MEDIUM' ? 30 : 45
   const extra = category === 'Accreditation / Approval' ? 10 : category === 'Ragging / Harassment' ? -7 : 0

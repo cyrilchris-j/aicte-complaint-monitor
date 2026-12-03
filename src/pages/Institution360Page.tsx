@@ -111,6 +111,35 @@ export function Institution360Page() {
                 </div>
               </dd>
             </div>
+            <div className="p-3 bg-[#f8fafc] rounded border border-[#e2e8f0] sm:col-span-2">
+              <dt className="text-[#64748b] text-[11px] font-bold uppercase tracking-wider">
+                Standing Hearing Committee (SHC) Sittings
+              </dt>
+              <dd className="mt-1.5 space-y-1.5">
+                {(() => {
+                  const instHearings = (snapshot.hearings ?? []).filter((h) => h.institution_id === inst.id)
+                  if (instHearings.length === 0) {
+                    return <span className="text-[12px] text-[#64748b]">No SHC sittings scheduled for this institution.</span>
+                  }
+                  return instHearings.map((h) => (
+                    <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#cbd5e1] bg-white px-3 py-2 text-[12px]">
+                      <span>
+                        <Link to={`/complaints/${h.case_id}`} className="font-mono font-bold text-[#003366] hover:underline">
+                          {h.hearing_ref}
+                        </Link>
+                        <span className="ml-2 text-[#475569]">
+                          {h.hearing_date} · {h.hearing_time} IST ({h.mode.replaceAll('_', ' ')})
+                        </span>
+                      </span>
+                      <span className="font-bold text-[11px] text-[#003366] bg-[#eef4fa] px-2 py-0.5 rounded">
+                        {h.status}
+                        {h.recommended_order ? ` · ${h.recommended_order.replaceAll('_', ' ')}` : ''}
+                      </span>
+                    </div>
+                  ))
+                })()}
+              </dd>
+            </div>
           </dl>
         ) : null}
         {tab === 'Complaints' ? (

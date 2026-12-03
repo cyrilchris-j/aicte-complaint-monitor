@@ -298,6 +298,43 @@ export interface SuspiciousPattern {
   created_at: string
 }
 
+export const SHC_ORDERS = [
+  'INTAKE_REDUCTION',
+  'FINE_OR_REFUND',
+  'SHOW_CAUSE_COMPLIANCE',
+  'CLOSURE_DISPOSED',
+  'DEFERRED_NEXT_HEARING',
+] as const
+export type ShcRecommendedOrder = (typeof SHC_ORDERS)[number]
+
+export type ShcHearingStatus = 'SCHEDULED' | 'IN_SESSION' | 'CONCLUDED' | 'ADJOURNED'
+export type ShcAttendanceStatus = 'PENDING' | 'PRESENT' | 'ABSENT' | 'EXCUSED'
+
+export interface ShcHearing {
+  id: string
+  case_id: string
+  institution_id: string
+  hearing_ref: string
+  hearing_date: string
+  hearing_time: string
+  mode: 'NIC_VC' | 'HYBRID' | 'PHYSICAL_HQ'
+  vc_link: string
+  panel_member_ids: string[]
+  complainant_attendance: ShcAttendanceStatus
+  institution_rep_name: string
+  institution_rep_designation: string
+  institution_attendance: ShcAttendanceStatus
+  minutes_of_hearing: string
+  recommended_order: ShcRecommendedOrder | null
+  order_summary: string
+  status: ShcHearingStatus
+  created_by: string
+  concluded_by?: string | null
+  concluded_at?: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface AppState {
   bureaus: Bureau[]
   institutions: Institution[]
@@ -313,6 +350,7 @@ export interface AppState {
   settings: AppSettings
   accounts: DemoAccount[]
   suspiciousPatterns: SuspiciousPattern[]
+  hearings: ShcHearing[]
   sessionProfileId: string | null
 }
 
