@@ -33,11 +33,15 @@ const ACTION_CATEGORIES = [
   { id: 'LINK', label: 'Overlap & Linking' },
   { id: 'NOTICE', label: 'Notices & Demands' },
   { id: 'HEARING', label: 'SHC Hearings' },
+  { id: 'INSPECTION', label: 'Field Inspections' },
   { id: 'ADMIN', label: 'Settings & SLA' },
 ] as const
 
 function getActionBadgeStyle(action: string) {
   const act = action.toUpperCase()
+  if (act.includes('INSPECT')) {
+    return 'bg-[#ecfeff] text-[#0e7490] border-[#a5f3fc]'
+  }
   if (act.includes('SHC') || act.includes('HEARING')) {
     return 'bg-[#eef2ff] text-[#3730a3] border-[#c7d2fe]'
   }
@@ -146,6 +150,12 @@ export function AuditPage() {
           a.entity_type === 'shc_hearing' ||
           a.action.toLowerCase().includes('shc') ||
           a.action.toLowerCase().includes('hearing')
+        )
+      }
+      if (categoryFilter === 'INSPECTION') {
+        return (
+          a.entity_type === 'field_inspection' ||
+          a.action.toLowerCase().includes('inspection')
         )
       }
       if (categoryFilter === 'ADMIN') {
@@ -555,13 +565,19 @@ export function AuditPage() {
                 paginatedLogs.map((a) => {
                   const user = snapshot.profiles.find((p) => p.id === a.user_id)
                   const targetHearing = a.entity_type === 'shc_hearing' ? (snapshot.hearings ?? []).find((h) => h.id === a.entity_id) : null
+                  const targetInsp = a.entity_type === 'field_inspection' ? (snapshot.inspections ?? []).find((x) => x.id === a.entity_id) : null
                   const targetCase =
                     a.entity_type === 'complaint_case'
                       ? snapshot.cases.find((c) => c.id === a.entity_id)
                       : targetHearing
                         ? snapshot.cases.find((c) => c.id === targetHearing.case_id)
                         : null
-                  const targetInst = a.entity_type === 'institution' ? snapshot.institutions.find((i) => i.id === a.entity_id) : null
+                  const targetInst =
+                    a.entity_type === 'institution'
+                      ? snapshot.institutions.find((i) => i.id === a.entity_id)
+                      : targetInsp
+                        ? snapshot.institutions.find((i) => i.id === targetInsp.institution_id)
+                        : null
 
                   return (
                     <tr key={a.id} className="hover:bg-[#f8fafc] transition">

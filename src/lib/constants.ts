@@ -58,6 +58,11 @@ export const NAV_ITEMS: {
     roles: ['SUPER_ADMIN', 'SENIOR_MANAGEMENT', 'BUREAU_HEAD', 'CASE_OFFICER', 'REGIONAL_OFFICER'],
   },
   {
+    to: '/inspection',
+    label: 'Field Inspection',
+    roles: ['SUPER_ADMIN', 'SENIOR_MANAGEMENT', 'BUREAU_HEAD', 'REGIONAL_OFFICER', 'CASE_OFFICER'],
+  },
+  {
     to: '/verification',
     label: 'Verification Queue',
     roles: ['SUPER_ADMIN', 'BUREAU_HEAD', 'CASE_OFFICER', 'REGIONAL_OFFICER'],

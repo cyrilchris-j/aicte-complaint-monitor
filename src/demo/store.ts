@@ -30,6 +30,9 @@ import type {
   ComplaintCase,
   ComplaintEmbedding,
   DashboardStats,
+  FieldInspection,
+  InspectionChecklistItem,
+  InspectionPhoto,
   Priority,
   Profile,
   Role,
@@ -70,6 +73,7 @@ function load(): AppState {
         return {
           ...parsed,
           hearings: parsed.hearings ?? buildSeedState().hearings,
+          inspections: parsed.inspections ?? buildSeedState().inspections,
         }
       }
     }
@@ -101,6 +105,7 @@ function emit() {
     institutions: [...state.institutions],
     slaRules: [...state.slaRules],
     hearings: [...state.hearings],
+    inspections: [...state.inspections],
     settings: { ...state.settings, overlapThresholds: { ...state.settings.overlapThresholds } },
   }
   persist()
@@ -1961,6 +1966,176 @@ export function updateShcHearingMinutes(
   })
 
   return updatedHearing
+}
+
+export function submitFieldInspection(
+  input: {
+    institution_id: string
+    geo_lat: number | null
+    geo_lng: number | null
+    geo_accuracy_m: number | null
+    geo_label: string
+    checklist: InspectionChecklistItem[]
+    overall_rating: FieldInspection['overall_rating']
+    field_notes: string
+    photos: InspectionPhoto[]
+    affected_case_ids: string[]
+    is_offline: boolean
+  },
+  actor: Profile,
+): FieldInspection | null {
+  const inst = state.institutions.find((i) => i.id === input.institution_id)
+  if (!inst) return null
+
+  const seq = String((state.inspections?.length ?? 0) + 1).padStart(3, '0')
+  const regionCode = inst.region.slice(0, 3).toUpperCase()
+  const now = nowIso()
+
+  const inspection: FieldInspection = {
+    id: uid('insp'),
+    inspection_ref: `AICTE/INSP/${regionCode}RO/2026/${seq}`,
+    institution_id: inst.id,
+    inspector_id: actor.id,
+    inspector_name: actor.full_name,
+    region: inst.region,
+    inspected_at: now,
+    geo_lat: input.geo_lat,
+    geo_lng: input.geo_lng,
+    geo_accuracy_m: input.geo_accuracy_m,
+    geo_label: input.geo_label.trim() || `${inst.city}, ${inst.state} (Campus On-Site)`,
+    checklist: input.checklist,
+    overall_rating: input.overall_rating,
+    field_notes: input.field_notes.trim(),
+    photos: input.photos,
+    affected_case_ids: input.affected_case_ids,
+    sync_state: input.is_offline ? 'OFFLINE_QUEUED' : 'SYNCED',
+    created_at: now,
+  }
+
+  const criticalCount = input.checklist.filter((x) => x.status === 'CRITICAL_VIOLATION').length
+  const deficiencyCount = input.checklist.filter((x) => x.status === 'DEFICIENCY').length
+  const passCount = input.checklist.filter((x) => x.status === 'PASS').length
+
+  mutate((s) => {
+    if (!s.inspections) s.inspections = []
+    s.inspections.unshift(inspection)
+
+    for (const caseId of input.affected_case_ids) {
+      const target = s.cases.find((c) => c.id === caseId)
+      if (!target) continue
+
+      const oldStatus = target.status
+      if (input.photos.length > 0) target.documents_received = true
+      target.verification_status =
+        input.overall_rating === 'COMPLIANT' ? 'VERIFIED' : 'UNDER_REVIEW'
+
+      if (input.overall_rating === 'NON_COMPLIANT_ACTION_REQUIRED' && target.status !== 'ESCALATED') {
+        target.status = 'ESCALATED'
+      } else if (target.status === 'NEW' || target.status === 'UNDER_REVIEW') {
+        target.status = 'UNDER_PROCESS'
+      }
+
+      addAction(
+        target.id,
+        'FIELD_INSPECTION_REPORT',
+        `Surprise Field Inspection [${inspection.inspection_ref}] at ${inspection.geo_label}. Rating: ${inspection.overall_rating.replaceAll('_', ' ')} (${passCount} Pass, ${deficiencyCount} Deficiencies, ${criticalCount} Critical). ${inspection.field_notes.slice(0, 180)}`,
+        actor.id,
+        target.bureau_id,
+        target.bureau_id,
+      )
+
+      if (target.status !== oldStatus) {
+        audit(
+          actor.id,
+          'Field Inspection Updated Case Status',
+          'complaint_case',
+          target.id,
+          oldStatus,
+          target.status,
+        )
+      }
+
+      if (target.assigned_officer_id && target.assigned_officer_id !== actor.id) {
+        notify(
+          target.assigned_officer_id,
+          `On-Site Inspection Report Filed: ${target.case_id}`,
+          `${actor.full_name} completed surprise inspection [${inspection.inspection_ref}] at ${inst.institution_name}. Rating: ${inspection.overall_rating.replaceAll('_', ' ')}.`,
+          target.id,
+          'INSPECTION',
+          input.overall_rating === 'NON_COMPLIANT_ACTION_REQUIRED' ? 'CRITICAL' : 'HIGH',
+        )
+      }
+    }
+
+    // Attach inspection photo evidence to first affected case if available
+    const primaryCaseId = input.affected_case_ids[0]
+    if (primaryCaseId && input.photos.length > 0) {
+      for (const p of input.photos) {
+        s.documents.unshift({
+          id: uid('doc'),
+          case_id: primaryCaseId,
+          document_name: p.name,
+          document_type: `Field Inspection Photo (${inspection.inspection_ref})`,
+          storage_path: `field-inspections/${inspection.id}/${p.name}`,
+          uploaded_by: actor.full_name,
+          verification_status: 'VERIFIED',
+          uploaded_at: p.captured_at,
+          data_url: p.data_url,
+        })
+      }
+    }
+
+    // Notify Bureau Heads if critical violations found
+    if (input.overall_rating === 'NON_COMPLIANT_ACTION_REQUIRED') {
+      const rbHead = s.profiles.find(
+        (p) => p.active && p.role === 'BUREAU_HEAD' && p.bureau_id === '11111111-1111-1111-1111-111111110001',
+      )
+      if (rbHead && rbHead.id !== actor.id) {
+        notify(
+          rbHead.id,
+          `Critical Field Inspection Finding: ${inst.institution_name}`,
+          `${inspection.inspection_ref} flagged ${criticalCount} critical violation(s) impacting ${input.affected_case_ids.length} pending case(s).`,
+          primaryCaseId ?? null,
+          'INSPECTION',
+          'CRITICAL',
+        )
+      }
+    }
+
+    audit(
+      actor.id,
+      'Submitted Surprise Field Inspection',
+      'field_inspection',
+      inspection.id,
+      null,
+      `${inspection.inspection_ref} (${inst.institution_name}) · ${inspection.overall_rating}`,
+    )
+  })
+
+  return inspection
+}
+
+export function syncQueuedInspections(actor: Profile): number {
+  let count = 0
+  mutate((s) => {
+    for (const insp of s.inspections ?? []) {
+      if (insp.sync_state === 'OFFLINE_QUEUED') {
+        insp.sync_state = 'SYNCED'
+        count += 1
+      }
+    }
+    if (count > 0) {
+      audit(
+        actor.id,
+        'Synced Offline Field Inspections',
+        'field_inspection',
+        'batch-sync',
+        'OFFLINE_QUEUED',
+        `${count} inspection report(s) synced`,
+      )
+    }
+  })
+  return count
 }
 
 

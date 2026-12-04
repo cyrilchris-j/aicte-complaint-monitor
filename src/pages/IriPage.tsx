@@ -368,6 +368,12 @@ export function IriPage() {
                           >
                             360° View
                           </Link>
+                          <Link
+                            to={`/inspection?institutionId=${p.institution.id}`}
+                            className="text-[10px] font-bold text-[#15803d] hover:underline"
+                          >
+                            Inspect On-Site →
+                          </Link>
                           {(profile.role === 'SUPER_ADMIN' || profile.role === 'SENIOR_MANAGEMENT' || profile.role === 'BUREAU_HEAD') && (
                             <button
                               onClick={() => exportInspectionDossier(p)}

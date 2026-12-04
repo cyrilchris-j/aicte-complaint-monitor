@@ -335,6 +335,45 @@ export interface ShcHearing {
   updated_at: string
 }
 
+export type InspectionCheckStatus = 'PASS' | 'DEFICIENCY' | 'CRITICAL_VIOLATION' | 'NOT_APPLICABLE'
+
+export interface InspectionChecklistItem {
+  key: 'fee_registers' | 'anti_ragging' | 'faculty_muster' | 'lab_fire_safety' | 'hostel_hygiene' | 'grievance_cell'
+  label: string
+  aphRef: string
+  status: InspectionCheckStatus
+  remarks: string
+}
+
+export interface InspectionPhoto {
+  id: string
+  name: string
+  caption: string
+  captured_at: string
+  data_url?: string
+}
+
+export interface FieldInspection {
+  id: string
+  inspection_ref: string
+  institution_id: string
+  inspector_id: string
+  inspector_name: string
+  region: string
+  inspected_at: string
+  geo_lat: number | null
+  geo_lng: number | null
+  geo_accuracy_m: number | null
+  geo_label: string
+  checklist: InspectionChecklistItem[]
+  overall_rating: 'COMPLIANT' | 'MINOR_DEFICIENCIES' | 'NON_COMPLIANT_ACTION_REQUIRED'
+  field_notes: string
+  photos: InspectionPhoto[]
+  affected_case_ids: string[]
+  sync_state: 'OFFLINE_QUEUED' | 'SYNCED'
+  created_at: string
+}
+
 export interface AppState {
   bureaus: Bureau[]
   institutions: Institution[]
@@ -351,6 +390,7 @@ export interface AppState {
   accounts: DemoAccount[]
   suspiciousPatterns: SuspiciousPattern[]
   hearings: ShcHearing[]
+  inspections: FieldInspection[]
   sessionProfileId: string | null
 }
 

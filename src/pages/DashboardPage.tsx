@@ -39,6 +39,7 @@ import {
   Clock,
   MapPin,
   Zap,
+  ClipboardCheck,
 } from 'lucide-react'
 
 const PIE_COLORS = ['#003366', '#0284c7', '#64748b', '#b45309', '#15803d', '#b91c1c']
@@ -246,7 +247,14 @@ export function DashboardPage() {
             : `Authorised official file queue for ${profile.full_name} (${profile.designation}).`
         }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/inspection"
+              className="bg-[#f0fdf4] hover:bg-[#dcfce7] text-[#15803d] border border-[#bbf7d0] text-[12px] font-bold px-3 py-1.5 rounded-[3px] shadow-xs flex items-center gap-1.5"
+            >
+              <ClipboardCheck size={14} />
+              <span>Field Inspection</span>
+            </Link>
             <Link
               to="/geo"
               className="bg-[#eef4fa] hover:bg-[#dce8f5] text-[#003366] border border-[#cbd5e1] text-[12px] font-bold px-3 py-1.5 rounded-[3px] shadow-xs flex items-center gap-1.5"

@@ -74,6 +74,13 @@
       "description": "India grievance heatmap and automated SLA breach watchdog",
       "url": "/geo",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Field Inspection Mode",
+      "short_name": "Inspect Campus",
+      "description": "Offline PWA surprise spot inspection checklist for Regional Officers",
+      "url": "/inspection",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

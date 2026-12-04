@@ -2,21 +2,25 @@ import { useState, useSyncExternalStore } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getSnapshot, institutionMetrics, subscribe, visibleCases } from '../demo/store'
-import { Breadcrumbs, EmptyState, KPICard, PageHeader, StatusBadge } from '../components/ui'
+import { Breadcrumbs, Button, DocumentViewerModal, EmptyState, KPICard, PageHeader, StatusBadge } from '../components/ui'
 import { formatDateTime } from '../lib/utils'
+import type { InspectionPhoto } from '../types'
+import { ClipboardCheck, MapPin } from 'lucide-react'
 
-const TABS = ['Overview', 'Complaints', 'Bureau Activity', 'Timeline', 'Documents', 'Related Cases'] as const
+const TABS = ['Overview', 'Complaints', 'Field Inspections', 'Bureau Activity', 'Timeline', 'Documents', 'Related Cases'] as const
 
 export function Institution360Page() {
   const { id } = useParams()
   const { profile } = useAuth()
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const [tab, setTab] = useState<(typeof TABS)[number]>('Overview')
+  const [viewingPhoto, setViewingPhoto] = useState<InspectionPhoto | null>(null)
   if (!profile) return null
   const inst = snapshot.institutions.find((i) => i.id === id)
   if (!inst) return <EmptyState title="Institution not found" body="The record is not available in this workspace." />
   const m = institutionMetrics(inst.id, profile)
   const cases = visibleCases(profile).filter((c) => c.institution_id === inst.id)
+  const instInspections = (snapshot.inspections ?? []).filter((x) => x.institution_id === inst.id)
   const bureauCounts = snapshot.bureaus.map((b) => ({
     b,
     count: cases.filter((c) => c.bureau_id === b.id).length,
@@ -39,7 +43,18 @@ export function Institution360Page() {
           { label: inst.institution_name },
         ]}
       />
-      <PageHeader title={inst.institution_name} subtitle="Institution 360° · complete complaint picture across Bureaus and Cells" />
+      <PageHeader
+        title={inst.institution_name}
+        subtitle="Institution 360° · complete complaint picture across Bureaus and Cells"
+        actions={
+          <Link to={`/inspection?institutionId=${inst.id}`}>
+            <Button className="flex items-center gap-1.5">
+              <ClipboardCheck size={15} />
+              <span>Start Field Inspection</span>
+            </Button>
+          </Link>
+        }
+      />
       <div className="rounded-sm border border-line bg-white p-4 app-shadow">
         <p className="text-[13px] text-muted">AICTE Permanent ID</p>
         <p className="font-semibold text-navy">{inst.aicte_permanent_id}</p>
@@ -177,6 +192,112 @@ export function Institution360Page() {
             </table>
           </div>
         ) : null}
+        {tab === 'Field Inspections' ? (
+          instInspections.length === 0 ? (
+            <EmptyState
+              title="No field inspections recorded yet"
+              body="Regional Officers can conduct an offline-ready on-site spot inspection and attach it directly to this Institution 360° profile."
+            />
+          ) : (
+            <div className="space-y-4">
+              {instInspections.map((insp) => (
+                <div key={insp.id} className="rounded-[3px] border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-[#003366] text-[14px]">{insp.inspection_ref}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          insp.overall_rating === 'NON_COMPLIANT_ACTION_REQUIRED'
+                            ? 'bg-[#fee2e2] text-[#b91c1c]'
+                            : insp.overall_rating === 'MINOR_DEFICIENCIES'
+                              ? 'bg-[#fef3c7] text-[#b45309]'
+                              : 'bg-[#dcfce7] text-[#15803d]'
+                        }`}
+                      >
+                        {insp.overall_rating.replaceAll('_', ' ')}
+                      </span>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#eff6ff] text-[#1d4ed8]">
+                        {insp.sync_state}
+                      </span>
+                    </div>
+                    <span className="text-[12px] text-[#64748b] font-mono">
+                      {formatDateTime(insp.inspected_at)} · {insp.inspector_name}
+                    </span>
+                  </div>
+
+                  <p className="text-[12px] text-[#475569] font-mono flex items-center gap-1.5">
+                    <MapPin size={13} className="text-[#ff9933]" />
+                    <span>{insp.geo_label}</span>
+                  </p>
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {insp.checklist.map((item) => (
+                      <div key={item.key} className="rounded border border-[#e2e8f0] bg-white p-2.5 text-[12px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#003366]">
+                            [{item.aphRef}] {item.label}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                              item.status === 'PASS'
+                                ? 'bg-[#dcfce7] text-[#15803d]'
+                                : item.status === 'DEFICIENCY'
+                                  ? 'bg-[#fef3c7] text-[#b45309]'
+                                  : item.status === 'CRITICAL_VIOLATION'
+                                    ? 'bg-[#fee2e2] text-[#b91c1c]'
+                                    : 'bg-[#f1f5f9] text-[#475569]'
+                            }`}
+                          >
+                            {item.status.replaceAll('_', ' ')}
+                          </span>
+                        </div>
+                        {item.remarks ? <p className="mt-1 text-[#475569] text-[11px]">{item.remarks}</p> : null}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="rounded border border-[#e2e8f0] bg-white p-3 text-[12px]">
+                    <p className="font-bold text-[#003366] text-[11px] uppercase tracking-wider mb-1">Field Notes</p>
+                    <p className="text-[#334155]">{insp.field_notes}</p>
+                  </div>
+
+                  {insp.photos.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {insp.photos.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setViewingPhoto(p)}
+                          className="rounded border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#003366] hover:bg-[#eef4fa] cursor-pointer"
+                        >
+                          📷 {p.name}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {insp.affected_case_ids.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="font-bold text-[#64748b]">Updated Cases:</span>
+                      {insp.affected_case_ids.map((cid) => {
+                        const c = snapshot.cases.find((x) => x.id === cid)
+                        return (
+                          <Link
+                            key={cid}
+                            to={`/complaints/${cid}`}
+                            className="font-mono font-bold text-[#003366] bg-white border border-[#cbd5e1] px-2 py-0.5 rounded hover:underline"
+                          >
+                            #{c?.case_id ?? cid}
+                          </Link>
+                        )
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )
+        ) : null}
         {tab === 'Bureau Activity' ? (
           <ul className="space-y-2 text-[14px]">
             {bureauCounts.map(({ b, count }) => (
@@ -239,6 +360,12 @@ export function Institution360Page() {
           )
         ) : null}
       </div>
+      <DocumentViewerModal
+        open={Boolean(viewingPhoto)}
+        documentName={viewingPhoto?.name ?? ''}
+        dataUrl={viewingPhoto?.data_url}
+        onClose={() => setViewingPhoto(null)}
+      />
     </div>
   )
 }

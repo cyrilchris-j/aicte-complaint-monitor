@@ -29,6 +29,7 @@ const AuditPage          = lazy(() => import('./pages/AuditPage').then(m => ({ d
 const SettingsPage       = lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })))
 const IriPage            = lazy(() => import('./pages/IriPage').then(m => ({ default: m.IriPage })))
 const GeoWatchdogPage    = lazy(() => import('./pages/GeoWatchdogPage').then(m => ({ default: m.GeoWatchdogPage })))
+const FieldInspectionPage = lazy(() => import('./pages/FieldInspectionPage').then(m => ({ default: m.FieldInspectionPage })))
 
 export default function App() {
   return (
@@ -69,6 +70,7 @@ export default function App() {
               }
             />
             <Route path="/geo" element={<GeoWatchdogPage />} />
+            <Route path="/inspection" element={<FieldInspectionPage />} />
             <Route
               path="/verification"
               element={
