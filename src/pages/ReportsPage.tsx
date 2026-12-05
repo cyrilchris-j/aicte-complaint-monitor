@@ -1,9 +1,17 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
+import { Link } from 'react-router-dom'
+import { ExternalLink, FileJson, FileSpreadsheet, Printer, ShieldCheck } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useAuth } from '../context/AuthContext'
-import { dashboardStats, getSnapshot, subscribe, visibleCases } from '../demo/store'
-import { Button, Card, Field, PageHeader, inputClass } from '../components/ui'
+import { dashboardStats, getSnapshot, recordRtiExportAudit, subscribe, visibleCases } from '../demo/store'
+import { ActionNotice, Button, Card, Field, PageHeader, inputClass } from '../components/ui'
 import { IndiaGeoHeatmap } from '../components/IndiaGeoHeatmap'
+import {
+  computePublicTransparencyScorecard,
+  exportRtiSection4Csv,
+  exportRtiSection4Json,
+  printRtiSection4Disclosure,
+} from '../lib/transparency'
 import { csvEscape, downloadText, isPendingStatus } from '../lib/utils'
 import { CASE_STATUSES } from '../types'
 
@@ -13,6 +21,7 @@ export function ReportsPage() {
   const [bureau, setBureau] = useState('')
   const [region, setRegion] = useState('')
   const [status, setStatus] = useState('')
+  const [exportNotice, setExportNotice] = useState<string | null>(null)
   const cases = useMemo(() => {
     if (!profile) return []
     return visibleCases(profile).filter((c) => {
@@ -24,8 +33,88 @@ export function ReportsPage() {
     })
   }, [snapshot, profile, bureau, region, status])
 
+  const filteredInstitutions = useMemo(
+    () =>
+      region
+        ? snapshot.institutions.filter((i) => i.region === region)
+        : snapshot.institutions,
+    [snapshot.institutions, region],
+  )
+
+  const filteredBureaus = useMemo(
+    () => (bureau ? snapshot.bureaus.filter((b) => b.id === bureau) : snapshot.bureaus),
+    [snapshot.bureaus, bureau],
+  )
+
+  const filteredInspections = useMemo(
+    () =>
+      region
+        ? snapshot.inspections.filter((ins) => ins.region === region)
+        : snapshot.inspections,
+    [snapshot.inspections, region],
+  )
+
+  const caseIdsSet = useMemo(() => new Set(cases.map((c) => c.id)), [cases])
+
+  const filteredHearings = useMemo(
+    () => snapshot.hearings.filter((h) => caseIdsSet.has(h.case_id)),
+    [snapshot.hearings, caseIdsSet],
+  )
+
+  const rtiScorecard = useMemo(
+    () =>
+      computePublicTransparencyScorecard({
+        cases,
+        bureaus: filteredBureaus,
+        institutions: filteredInstitutions,
+        slaRules: snapshot.slaRules,
+        hearings: filteredHearings,
+        inspections: filteredInspections,
+        links: snapshot.links.filter(
+          (l) => caseIdsSet.has(l.source_case_id) || caseIdsSet.has(l.target_case_id),
+        ),
+      }),
+    [
+      cases,
+      caseIdsSet,
+      filteredBureaus,
+      filteredInstitutions,
+      snapshot.slaRules,
+      filteredHearings,
+      filteredInspections,
+      snapshot.links,
+    ],
+  )
+
   if (!profile) return null
-  const stats = dashboardStats(profile)
+  const activeActor = profile
+  const stats = dashboardStats(activeActor)
+
+  const rtiScopeParts: string[] = []
+  if (bureau) {
+    const bCode = snapshot.bureaus.find((b) => b.id === bureau)?.code
+    if (bCode) rtiScopeParts.push(`Bureau: ${bCode}`)
+  }
+  if (region) rtiScopeParts.push(`Region: ${region}`)
+  if (status) rtiScopeParts.push(`Status: ${status}`)
+  const rtiScopeLabel =
+    rtiScopeParts.length > 0
+      ? rtiScopeParts.join(' · ')
+      : `All Authorized AICTE Records (${cases.length} cases)`
+
+  function handleRtiExport(kind: 'PDF' | 'CSV' | 'JSON') {
+    if (kind === 'PDF') {
+      printRtiSection4Disclosure(rtiScorecard, activeActor, rtiScopeLabel)
+    } else if (kind === 'CSV') {
+      exportRtiSection4Csv(rtiScorecard, rtiScopeLabel)
+    } else {
+      exportRtiSection4Json(rtiScorecard, rtiScopeLabel)
+    }
+    recordRtiExportAudit(activeActor, kind, rtiScopeLabel)
+    setExportNotice(
+      `✓ 1-Click RTI Act Section 4(1)(b) Compliance Disclosure (${kind}) exported with Section 8(1)(j) PII redaction and logged to Audit Trail.`,
+    )
+  }
 
   const byInst = snapshot.institutions
     .map((i) => ({ name: i.institution_name, count: cases.filter((c) => c.institution_id === i.id).length }))
@@ -150,12 +239,79 @@ export function ReportsPage() {
         title="Reports & Analytics Dossier"
         subtitle="Workload distribution, ageing, cross-bureau overlap analysis, and disposal metrics across AICTE Cells."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={exportCsv}>Export CSV</Button>
             <Button variant="secondary" onClick={exportPdf}>Print / Export PDF</Button>
+            <Button onClick={() => handleRtiExport('PDF')}>
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck size={14} />
+                <span>1-Click RTI Sec 4(1) Disclosure</span>
+              </span>
+            </Button>
           </div>
         }
       />
+      <ActionNotice message={exportNotice} onDismiss={() => setExportNotice(null)} />
+
+      {/* 1-Click RTI Section 4(1) Statutory Compliance Export Studio */}
+      <div className="rounded-[3px] border border-[#bbf7d0] bg-gradient-to-r from-[#f0fdf4] via-white to-[#eff6ff] p-4 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="bg-[#047857] text-white text-[10.5px] font-bold px-2 py-0.5 rounded uppercase tracking-wide">
+                RTI Act, 2005 · Section 4(1)(b)
+              </span>
+              <h2 className="text-[15px] font-bold text-[#003366]">
+                Proactive Statutory Compliance Disclosure Export (PII-Scrubbed)
+              </h2>
+            </div>
+            <p className="text-[12px] text-[#475569]">
+              Generates an audit-logged, Section 8(1)(j)-compliant statistical disclosure bundle covering Bureau mandates, Citizen Charter SLA norms, category &amp; regional pendency, ageing buckets, and SHC/Inspection counts ({rtiScopeLabel}).
+            </p>
+            <div className="flex flex-wrap gap-3 pt-1 text-[11.5px] font-semibold text-[#003366]">
+              <span>Scope Records: <strong>{rtiScorecard.totalCases}</strong></span>
+              <span>• Disposed: <strong className="text-[#15803d]">{rtiScorecard.disposedCount} ({rtiScorecard.disposalRate}%)</strong></span>
+              <span>• SLA On-Time: <strong className="text-[#b45309]">{rtiScorecard.slaCompliancePct}%</strong></span>
+              <span>• SHC Orders: <strong>{rtiScorecard.shcHearingsCount}</strong></span>
+              <span>• Field Audits: <strong>{rtiScorecard.inspectionsCount}</strong></span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleRtiExport('PDF')}
+              className="bg-[#047857] hover:bg-[#065f46] text-white text-[12px] font-bold px-3.5 py-2 rounded-[3px] transition cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
+            >
+              <Printer size={14} />
+              <span>Export RTI PDF Dossier</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRtiExport('CSV')}
+              className="bg-white hover:bg-[#f8fafc] text-[#003366] border border-[#cbd5e1] text-[12px] font-bold px-3 py-2 rounded-[3px] transition cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <FileSpreadsheet size={14} className="text-[#047857]" />
+              <span>RTI Open CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRtiExport('JSON')}
+              className="bg-white hover:bg-[#f8fafc] text-[#003366] border border-[#cbd5e1] text-[12px] font-bold px-3 py-2 rounded-[3px] transition cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <FileJson size={14} className="text-[#d97706]" />
+              <span>RTI Open JSON</span>
+            </button>
+            <Link
+              to="/scorecard"
+              className="text-[12px] font-bold text-[#003366] hover:underline px-2 py-2 inline-flex items-center gap-1"
+            >
+              <span>Public Scorecard</span>
+              <ExternalLink size={12} />
+            </Link>
+          </div>
+        </div>
+      </div>
       <div className="grid gap-3 md:grid-cols-3 rounded-[3px] border border-[#cbd5e1] bg-white p-3.5 shadow-xs">
         <Field label="Filter by Bureau / Cell">
           <select className={inputClass} value={bureau} onChange={(e) => setBureau(e.target.value)}>

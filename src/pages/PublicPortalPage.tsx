@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { GovernmentTopBar, OfficialAicteHeader } from '../components/AicteBrand'
+import { PublicTransparencyScorecardPanel } from '../components/PublicTransparencyScorecardPanel'
 import { PwaInstallBanner } from '../components/PwaControls'
 import { usePreferences } from '../context/PreferencesContext'
 import { Button } from '../components/ui'
@@ -26,6 +27,7 @@ import {
   Shield,
   Save,
   Sparkles,
+  BarChart3,
 } from 'lucide-react'
 
 const PUBLIC_DRAFT_KEY = 'aicte-public-draft-v1'
@@ -70,14 +72,16 @@ export function PublicPortalPage() {
   const [initialDraft] = useState(loadPublicDraft)
 
   const qTab = searchParams.get('tab')
-  const activeTab: 'lodge' | 'track' | 'institution' =
-    qTab === 'track' || qTab === 'institution' || qTab === 'lodge'
+  const activeTab: 'lodge' | 'track' | 'institution' | 'scorecard' =
+    qTab === 'track' || qTab === 'institution' || qTab === 'lodge' || qTab === 'scorecard'
       ? qTab
       : location.pathname === '/track'
         ? 'track'
-        : 'lodge'
+        : location.pathname === '/scorecard' || location.pathname === '/transparency'
+          ? 'scorecard'
+          : 'lodge'
 
-  const setActiveTab = (next: 'lodge' | 'track' | 'institution') => {
+  const setActiveTab = (next: 'lodge' | 'track' | 'institution' | 'scorecard') => {
     setSearchParams({ tab: next }, { replace: true })
   }
 
@@ -572,6 +576,17 @@ export function PublicPortalPage() {
               <Building size={15} />
               <span>{t('Institution Response Desk', 'संस्थान उत्तर डेस्क')}</span>
             </button>
+            <button
+              onClick={() => setActiveTab('scorecard')}
+              className={`px-3.5 py-1.5 rounded-[3px] text-[13px] font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'scorecard'
+                  ? 'bg-[#ff9933] text-[#002244] shadow-xs'
+                  : 'bg-[#002244] text-white/90 hover:bg-[#002a54]'
+              }`}
+            >
+              <BarChart3 size={15} />
+              <span>{t('Transparency Scorecard', 'पारदर्शिता स्कोरकार्ड')}</span>
+            </button>
             <Link
               to="/login"
               className="px-3.5 py-1.5 rounded-[3px] text-[13px] font-bold transition cursor-pointer bg-white text-[#003366] hover:bg-[#f1f5f9] flex items-center gap-1.5 ml-2 border border-white/80"
@@ -586,7 +601,7 @@ export function PublicPortalPage() {
       {/* 4. Main Body */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 py-8">
         {/* PUBLIC COMPLAINT LODGING FLOW */}
-        {activeTab === 'lodge' ? (
+        {activeTab === 'lodge' && (
           <div className="space-y-6">
             {/* Header info card */}
             <div className="bg-white rounded-[3px] border border-[#cbd5e1] p-5 shadow-xs">
@@ -1387,8 +1402,10 @@ export function PublicPortalPage() {
               </div>
             )}
           </div>
-        ) : (
-          /* PUBLIC COMPLAINT TRACKING PORTAL (SECTION 8) */
+        )}
+
+        {/* PUBLIC COMPLAINT TRACKING PORTAL (SECTION 8) */}
+        {activeTab === 'track' && (
           <div className="space-y-6 max-w-4xl mx-auto">
             <div className="bg-white rounded-[3px] border border-[#cbd5e1] p-6 shadow-xs">
               <div className="border-b border-[#e2e8f0] pb-3 mb-4">
@@ -1906,6 +1923,19 @@ export function PublicPortalPage() {
               </div>
             )}
           </div>
+        )}
+
+        {/* ANONYMIZED PUBLIC TRANSPARENCY SCORECARD (RTI SEC 4(1)) */}
+        {activeTab === 'scorecard' && (
+          <PublicTransparencyScorecardPanel
+            cases={snapshot.cases}
+            bureaus={snapshot.bureaus}
+            institutions={snapshot.institutions}
+            slaRules={snapshot.slaRules}
+            hearings={snapshot.hearings}
+            inspections={snapshot.inspections}
+            links={snapshot.links}
+          />
         )}
       </main>
 

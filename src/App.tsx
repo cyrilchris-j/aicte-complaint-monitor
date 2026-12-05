@@ -124,6 +124,8 @@ export default function App() {
               <Route path="/" element={<PublicPortalPage />} />
               <Route path="/public" element={<PublicPortalPage />} />
               <Route path="/track" element={<PublicPortalPage />} />
+              <Route path="/scorecard" element={<PublicPortalPage />} />
+              <Route path="/transparency" element={<PublicPortalPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
             <PwaUpdateToast />

@@ -2365,4 +2365,17 @@ export function syncQueuedInspections(actor: Profile): number {
   return count
 }
 
+export function recordRtiExportAudit(actor: Profile, exportFormat: string, scopeSummary: string) {
+  mutate(() => {
+    audit(
+      actor.id,
+      `Exported RTI Sec 4(1) Disclosure (${exportFormat})`,
+      'rti_disclosure',
+      `rti-sec4-${Date.now()}`,
+      null,
+      scopeSummary,
+    )
+  })
+}
+
 

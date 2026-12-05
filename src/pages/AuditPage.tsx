@@ -60,6 +60,9 @@ function getActionBadgeStyle(action: string) {
   if (act.includes('VERIF') || act.includes('DISPOSE') || act.includes('CLOSE')) {
     return 'bg-[#f0fdf4] text-[#15803d] border-[#bbf7d0]'
   }
+  if (act.includes('RTI')) {
+    return 'bg-[#ecfdf5] text-[#047857] border-[#a7f3d0]'
+  }
   if (act.includes('SLA') || act.includes('THRESHOLD') || act.includes('RULE')) {
     return 'bg-[#fffbeb] text-[#b45309] border-[#fde68a]'
   }
@@ -165,8 +168,10 @@ export function AuditPage() {
           a.entity_type === 'sla_rule' ||
           a.entity_type === 'app_settings' ||
           a.entity_type === 'profile' ||
+          a.entity_type === 'rti_disclosure' ||
           a.action.toLowerCase().includes('threshold') ||
-          a.action.toLowerCase().includes('sla')
+          a.action.toLowerCase().includes('sla') ||
+          a.action.toLowerCase().includes('rti')
         )
       }
 
