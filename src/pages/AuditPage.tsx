@@ -51,7 +51,7 @@ function getActionBadgeStyle(action: string) {
   if (act.includes('NOTICE') || act.includes('SCN') || act.includes('SUMMONS')) {
     return 'bg-[#fef2f2] text-[#b91c1c] border-[#fecaca]'
   }
-  if (act.includes('LINK') || act.includes('OVERLAP') || act.includes('COORDINAT')) {
+  if (act.includes('LINK') || act.includes('OVERLAP') || act.includes('COORDINAT') || act.includes('JOINT')) {
     return 'bg-[#f5f3ff] text-[#6d28d9] border-[#ddd6fe]'
   }
   if (act.includes('ESCALAT') || act.includes('CRITICAL')) {
@@ -133,9 +133,11 @@ export function AuditPage() {
       }
       if (categoryFilter === 'LINK') {
         return (
+          a.entity_type === 'case_link' ||
           a.action.toLowerCase().includes('link') ||
           a.action.toLowerCase().includes('overlap') ||
-          a.action.toLowerCase().includes('coordinat')
+          a.action.toLowerCase().includes('coordinat') ||
+          a.action.toLowerCase().includes('joint')
         )
       }
       if (categoryFilter === 'NOTICE') {

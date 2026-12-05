@@ -760,6 +760,9 @@ export function acceptTransfer(caseId: string, actor: Profile) {
 
 export function linkCases(sourceId: string, targetId: string, actor: Profile) {
   mutate((s) => {
+    const a = s.cases.find((c) => c.id === sourceId)
+    const b = s.cases.find((c) => c.id === targetId)
+    const isCrossBureau = Boolean(a && b && a.bureau_id !== b.bureau_id)
     const existing = s.links.find(
       (l) =>
         (l.source_case_id === sourceId && l.target_case_id === targetId) ||
@@ -768,30 +771,38 @@ export function linkCases(sourceId: string, targetId: string, actor: Profile) {
     if (existing) {
       existing.confirmed = true
       existing.dismissed = false
-      existing.relationship_type = existing.relationship_type === 'CROSS_BUREAU_OVERLAP' ? 'CROSS_BUREAU_OVERLAP' : 'RELATED_CASE'
+      existing.relationship_type =
+        existing.relationship_type === 'CROSS_BUREAU_OVERLAP' || isCrossBureau
+          ? 'CROSS_BUREAU_OVERLAP'
+          : 'RELATED_CASE'
+      if (supabaseEnabled && supabase) {
+        fireAndForget(
+          supabase.from('case_links').update({ confirmed: true, dismissed: false }).eq('id', existing.id),
+        )
+      }
     } else {
       const link = {
         id: uid('link'),
         source_case_id: sourceId,
         target_case_id: targetId,
-        relationship_type: 'RELATED_CASE' as const,
+        relationship_type: isCrossBureau ? ('CROSS_BUREAU_OVERLAP' as const) : ('RELATED_CASE' as const),
         similarity_score: 0,
-        reason: 'Manually linked by authorised officer',
+        reason: isCrossBureau
+          ? 'Cross-bureau parallel matter linked by authorised officer'
+          : 'Manually linked by authorised officer',
         reasons: ['Manually confirmed by authorised officer'],
         breakdown: { institution: 1, semantic: 0, category: 0, temporal: 0, total: 1 },
         created_by: actor.id,
         created_at: nowIso(),
         confirmed: true,
         dismissed: false,
-        coordination_requested: false,
+        coordination_requested: isCrossBureau,
       }
       s.links.push(link)
       if (supabaseEnabled && supabase) {
         fireAndForget(supabase.from('case_links').insert(link))
       }
     }
-    const a = s.cases.find((c) => c.id === sourceId)
-    const b = s.cases.find((c) => c.id === targetId)
     if (a) a.overlap_status = 'CONFIRMED_RELATED'
     if (b) b.overlap_status = 'CONFIRMED_RELATED'
     audit(actor.id, 'Linked cases', 'case_link', `${sourceId} ↔ ${targetId}`, null, 'CONFIRMED_RELATED')
@@ -840,6 +851,222 @@ export function requestCoordination(linkId: string, actor: Profile) {
       }).eq('id', linkId)
     )
   }
+}
+
+export function attachJointEvidence(linkId: string, file: File, actor: Profile): Promise<CaseDocument[]> {
+  return new Promise((resolve, reject) => {
+    if (file.size > 8 * 1024 * 1024) {
+      reject(new Error('File exceeds the 8 MB limit.'))
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const created: CaseDocument[] = []
+      const dataUrl = String(reader.result)
+      const uploadedAt = nowIso()
+
+      mutate((s) => {
+        const l = s.links.find((x) => x.id === linkId)
+        if (!l) return
+        const a = s.cases.find((c) => c.id === l.source_case_id)
+        const b = s.cases.find((c) => c.id === l.target_case_id)
+        const targets = [a, b].filter((c): c is ComplaintCase => Boolean(c))
+        if (targets.length === 0) return
+
+        const pairLabel = targets.map((t) => t.case_id).join(' ↔ ')
+        const notifiedIds = new Set<string>()
+
+        for (const c of targets) {
+          const doc: CaseDocument = {
+            id: uid('jdoc'),
+            case_id: c.id,
+            document_name: file.name,
+            document_type: file.type ? `Joint Evidence (${file.type})` : 'Joint Cross-Bureau Evidence',
+            storage_path: `joint-evidence/${linkId}/${file.name}`,
+            uploaded_by: actor.id,
+            verification_status: 'UNDER_REVIEW',
+            uploaded_at: uploadedAt,
+            data_url: dataUrl,
+          }
+          s.documents.push(doc)
+          created.push(doc)
+          c.documents_received = true
+          c.updated_at = uploadedAt
+          addAction(
+            c.id,
+            'JOINT_EVIDENCE_UPLOADED',
+            `Joint Cross-Bureau Evidence attached: ${file.name} (synchronized across ${pairLabel}).`,
+            actor.id,
+            c.bureau_id,
+            c.bureau_id,
+          )
+          if (c.assigned_officer_id && c.assigned_officer_id !== actor.id) {
+            notifiedIds.add(c.assigned_officer_id)
+          }
+          if (supabaseEnabled && supabase) {
+            fireAndForget(
+              supabase.from('case_documents').insert({
+                id: doc.id,
+                case_id: doc.case_id,
+                document_name: doc.document_name,
+                document_type: doc.document_type,
+                storage_path: doc.storage_path,
+                uploaded_by: doc.uploaded_by,
+                verification_status: doc.verification_status,
+                uploaded_at: doc.uploaded_at,
+              }),
+            )
+          }
+        }
+
+        for (const uidTarget of notifiedIds) {
+          notify(
+            uidTarget,
+            'Joint Evidence Uploaded',
+            `Shared evidence "${file.name}" uploaded in Joint Investigation Room for ${pairLabel}.`,
+            targets[0].id,
+            'OVERLAP',
+            'MEDIUM',
+          )
+        }
+
+        audit(actor.id, 'Attached joint evidence', 'case_link', linkId, null, `${file.name} (${pairLabel})`)
+      })
+
+      resolve(created)
+    }
+    reader.onerror = () => reject(new Error('Could not read the selected evidence file.'))
+    reader.readAsDataURL(file)
+  })
+}
+
+export interface ExecuteJointDisposalInput {
+  linkId: string
+  outcomeStatus: 'DISPOSED' | 'RESOLVED' | 'CLOSED' | 'ESCALATED'
+  orderSummary: string
+  leadBureauId: string
+  actor: Profile
+}
+
+export function executeJointDisposal(input: ExecuteJointDisposalInput): string | null {
+  const trimmed = input.orderSummary.trim()
+  if (!trimmed) return null
+
+  const result = { orderRef: null as string | null }
+
+  mutate((s) => {
+    const l = s.links.find((x) => x.id === input.linkId)
+    if (!l) return
+    const a = s.cases.find((c) => c.id === l.source_case_id)
+    const b = s.cases.find((c) => c.id === l.target_case_id)
+    if (!a || !b) return
+
+    const now = nowIso()
+    const orderRef = `AICTE/JOINT/${new Date().getFullYear()}/${String(1000 + (Date.now() % 9000))}`
+    const isClosedOutcome =
+      input.outcomeStatus === 'DISPOSED' ||
+      input.outcomeStatus === 'RESOLVED' ||
+      input.outcomeStatus === 'CLOSED'
+    const leadBureau = s.bureaus.find((bu) => bu.id === input.leadBureauId)
+
+    l.confirmed = true
+    l.dismissed = false
+    l.coordination_requested = true
+    l.joint_order_ref = orderRef
+    l.joint_disposed_at = now
+    l.joint_disposal_outcome = input.outcomeStatus
+    l.joint_disposal_summary = trimmed
+    l.joint_lead_bureau_id = input.leadBureauId
+
+    const pairs: Array<[ComplaintCase, ComplaintCase]> = [
+      [a, b],
+      [b, a],
+    ]
+    for (const [c, peer] of pairs) {
+      const prevStatus = c.status
+      c.status = input.outcomeStatus
+      c.overlap_status = 'CONFIRMED_RELATED'
+      c.updated_at = now
+      if (isClosedOutcome && !c.actual_disposal_date) {
+        c.actual_disposal_date = now
+      }
+      addAction(
+        c.id,
+        'JOINT_DISPOSAL_ORDER',
+        `[${orderRef}] Joint Cross-Bureau Disposal Order (${input.outcomeStatus}, Lead: ${leadBureau?.code ?? 'HQ'}) paired with ${peer.case_id}: ${trimmed}`,
+        input.actor.id,
+        c.bureau_id,
+        input.leadBureauId,
+      )
+      audit(
+        input.actor.id,
+        `Joint Disposal (${input.outcomeStatus})`,
+        'complaint_case',
+        c.id,
+        prevStatus,
+        `${input.outcomeStatus} | ${orderRef}`,
+      )
+      if (supabaseEnabled && supabase) {
+        fireAndForget(
+          supabase
+            .from('complaint_cases')
+            .update({
+              status: input.outcomeStatus,
+              actual_disposal_date: c.actual_disposal_date,
+              updated_at: now,
+            })
+            .eq('id', c.id),
+        )
+      }
+    }
+
+    const recipients = new Set<string>()
+    if (a.assigned_officer_id) recipients.add(a.assigned_officer_id)
+    if (b.assigned_officer_id) recipients.add(b.assigned_officer_id)
+    for (const p of s.profiles) {
+      if (p.role === 'BUREAU_HEAD' && (p.bureau_id === a.bureau_id || p.bureau_id === b.bureau_id)) {
+        recipients.add(p.id)
+      }
+      if (input.outcomeStatus === 'ESCALATED' && p.role === 'SENIOR_MANAGEMENT') {
+        recipients.add(p.id)
+      }
+    }
+    recipients.delete(input.actor.id)
+
+    const notifPriority = input.outcomeStatus === 'ESCALATED' ? 'CRITICAL' : 'HIGH'
+    for (const userId of recipients) {
+      notify(
+        userId,
+        `Joint Cross-Bureau Order Issued (${orderRef})`,
+        `${a.case_id} ↔ ${b.case_id} synchronized to ${input.outcomeStatus} by ${input.actor.full_name}.`,
+        a.id,
+        'OVERLAP',
+        notifPriority,
+      )
+    }
+
+    audit(
+      input.actor.id,
+      'Executed Synchronized Joint Disposal',
+      'case_link',
+      l.id,
+      `${a.case_id} & ${b.case_id}`,
+      `${orderRef} · ${input.outcomeStatus}`,
+    )
+
+    if (supabaseEnabled && supabase) {
+      fireAndForget(
+        supabase
+          .from('case_links')
+          .update({ confirmed: true, coordination_requested: true })
+          .eq('id', l.id),
+      )
+    }
+
+    result.orderRef = orderRef
+  })
+
+  return result.orderRef
 }
 
 export function uploadDocument(caseId: string, file: File, actor: Profile): Promise<CaseDocument> {

@@ -221,6 +221,11 @@ export interface CaseLink {
   confirmed: boolean
   dismissed: boolean
   coordination_requested: boolean
+  joint_order_ref?: string
+  joint_disposed_at?: string | null
+  joint_disposal_outcome?: CaseStatus | null
+  joint_disposal_summary?: string
+  joint_lead_bureau_id?: string | null
 }
 
 export interface OverlapBreakdown {

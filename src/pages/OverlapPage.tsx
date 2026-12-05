@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getSnapshot, linkCases, markUnrelated, requestCoordination, subscribe } from '../demo/store'
+import { JointInvestigationRoomModal, type CoordNote } from '../components/JointInvestigationRoomModal'
 import { Button, KPICard, PageHeader } from '../components/ui'
 import { ROLE_LABEL } from '../lib/constants'
 import type { CaseLink, ComplaintCase } from '../types'
@@ -28,6 +29,7 @@ export function OverlapPage() {
 
   // Detailed Side-by-Side Comparison Modal State (Section 16)
   const [comparingLink, setComparingLink] = useState<CaseLink | null>(null)
+  const [jointRoomLinkId, setJointRoomLinkId] = useState<string | null>(null)
 
   // Coordination Message Modal State (Section 17)
   const [coordMessageModal, setCoordMessageModal] = useState<{
@@ -265,6 +267,23 @@ export function OverlapPage() {
                     </div>
 
                     <div className="sm:col-span-4 flex flex-wrap gap-2 justify-end">
+                      {(featuredLink.relationship_type === 'CROSS_BUREAU_OVERLAP' || featuredLink.confirmed) && profile ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!featuredLink.confirmed) {
+                              handleLink(a.id, b.id, a.case_id, b.case_id)
+                            }
+                            setJointRoomLinkId(featuredLink.id)
+                          }}
+                          className="bg-[#0f766e] hover:bg-[#115e59] text-white text-[12px] font-bold px-3.5 py-1.5 rounded-[3px] transition cursor-pointer shadow-xs inline-flex items-center gap-1.5"
+                        >
+                          <Layers size={13} />
+                          <span>
+                            {featuredLink.confirmed ? 'Open Joint Investigation Room' : 'Confirm & Open Joint Room'}
+                          </span>
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => setComparingLink(featuredLink)}
@@ -398,7 +417,7 @@ export function OverlapPage() {
                           )}
                         </td>
                         <td className="px-3 py-3">
-                          <div className="flex flex-col gap-1.5 items-stretch min-w-[160px]">
+                          <div className="flex flex-col gap-1.5 items-stretch min-w-[175px]">
                             <button
                               type="button"
                               onClick={() => setComparingLink(l)}
@@ -406,6 +425,27 @@ export function OverlapPage() {
                             >
                               Compare Cases Side-by-Side
                             </button>
+                            {l.relationship_type === 'CROSS_BUREAU_OVERLAP' || l.confirmed ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!l.confirmed) {
+                                    handleLink(a.id, b.id, a.case_id, b.case_id)
+                                  }
+                                  setJointRoomLinkId(l.id)
+                                }}
+                                className={`text-[11px] py-1 font-bold rounded-[3px] transition cursor-pointer flex items-center justify-center gap-1 ${
+                                  l.confirmed
+                                    ? 'bg-[#0f766e] hover:bg-[#115e59] text-white'
+                                    : 'bg-[#ff9933] hover:bg-[#e68a00] text-[#002244]'
+                                }`}
+                              >
+                                <Layers size={12} />
+                                <span>
+                                  {l.confirmed ? 'Joint Investigation Room' : 'Confirm & Open Joint Room'}
+                                </span>
+                              </button>
+                            ) : null}
                             {!l.confirmed ? (
                               <Button
                                 variant="secondary"
@@ -416,7 +456,9 @@ export function OverlapPage() {
                               </Button>
                             ) : (
                               <span className="text-center text-[11px] font-bold text-[#15803d] bg-[#f0fdf4] border border-[#bbf7d0] py-1 rounded">
-                                ✓ Confirmed Linked
+                                {l.joint_order_ref
+                                  ? `✓ Joint Order (${l.joint_disposal_outcome ?? a.status})`
+                                  : '✓ Confirmed Linked'}
                               </span>
                             )}
                             <button
@@ -564,7 +606,27 @@ export function OverlapPage() {
                     <span className="text-[#475569]">
                       Independent case histories are maintained even when files are linked for joint review.
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {rbCases[0] && pgrcCases[0] ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            linkCases(rbCases[0].id, pgrcCases[0].id, profile)
+                            const matched = getSnapshot().links.find(
+                              (l) =>
+                                (l.source_case_id === rbCases[0].id && l.target_case_id === pgrcCases[0].id) ||
+                                (l.source_case_id === pgrcCases[0].id && l.target_case_id === rbCases[0].id),
+                            )
+                            if (matched) {
+                              setJointRoomLinkId(matched.id)
+                            }
+                          }}
+                          className="bg-[#0f766e] text-white font-bold px-3 py-1.5 rounded-[3px] hover:bg-[#115e59] cursor-pointer flex items-center gap-1.5"
+                        >
+                          <Layers size={14} />
+                          <span>Open Joint Room</span>
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => {
@@ -756,7 +818,24 @@ export function OverlapPage() {
                     Mark Unrelated & Dismiss
                   </button>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {comparingLink.relationship_type === 'CROSS_BUREAU_OVERLAP' || comparingLink.confirmed ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!comparingLink.confirmed) {
+                            handleLink(a.id, b.id, a.case_id, b.case_id)
+                          }
+                          const idToOpen = comparingLink.id
+                          setComparingLink(null)
+                          setJointRoomLinkId(idToOpen)
+                        }}
+                        className="bg-[#0f766e] hover:bg-[#115e59] text-white font-bold text-[13px] px-4 py-2 rounded-[3px] transition cursor-pointer shadow-xs inline-flex items-center gap-1.5"
+                      >
+                        <Layers size={14} />
+                        <span>Open Joint Investigation Room</span>
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => {
@@ -859,6 +938,53 @@ export function OverlapPage() {
           </div>
         </div>
       )}
+      {(() => {
+        if (!jointRoomLinkId || !profile) return null
+        const roomLink = snapshot.links.find((l) => l.id === jointRoomLinkId)
+        if (!roomLink) return null
+        const caseA = snapshot.cases.find((c) => c.id === roomLink.source_case_id)
+        const caseB = snapshot.cases.find((c) => c.id === roomLink.target_case_id)
+        if (!caseA || !caseB) return null
+        const inst = snapshot.institutions.find((i) => i.id === caseA.institution_id)
+        const bureauA = snapshot.bureaus.find((b) => b.id === caseA.bureau_id)
+        const bureauB = snapshot.bureaus.find((b) => b.id === caseB.bureau_id)
+
+        return (
+          <JointInvestigationRoomModal
+            key={roomLink.id}
+            link={roomLink}
+            caseA={caseA}
+            caseB={caseB}
+            institution={inst}
+            bureauA={bureauA}
+            bureauB={bureauB}
+            bureaus={snapshot.bureaus}
+            actions={snapshot.actions}
+            documents={snapshot.documents}
+            hearings={snapshot.hearings}
+            profiles={snapshot.profiles}
+            actor={profile}
+            notes={coordHistory[roomLink.id] ?? []}
+            onAddNote={(linkId: string, note: CoordNote) => {
+              setCoordHistory((prev) => ({
+                ...prev,
+                [linkId]: [...(prev[linkId] ?? []), note],
+              }))
+            }}
+            onEvidenceUploaded={(msg) => {
+              setActionFeedback(msg)
+              setTimeout(() => setActionFeedback(null), 4000)
+            }}
+            onJointDisposed={(orderRef, outcome) => {
+              setActionFeedback(
+                `✓ Synchronized Joint Disposal ${orderRef} executed (${outcome}) for ${caseA.case_id} ↔ ${caseB.case_id}.`,
+              )
+              setTimeout(() => setActionFeedback(null), 5000)
+            }}
+            onClose={() => setJointRoomLinkId(null)}
+          />
+        )
+      })()}
     </div>
   )
 }
